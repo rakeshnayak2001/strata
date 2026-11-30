@@ -51,3 +51,47 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
     for item in items:
         if item.get_closest_marker("db"):
             item.add_marker(skip)
+
+
+# --- database / app fixtures ----------------------------------------------------
+
+from collections.abc import AsyncIterator  # noqa: E402
+
+from httpx import ASGITransport, AsyncClient  # noqa: E402
+from sqlalchemy import text  # noqa: E402
+
+TABLES = "collections, documents, chunks, jobs, queries, traces, semantic_cache, api_keys"
+
+
+@pytest.fixture
+async def db() -> AsyncIterator[None]:
+    """Empty tables before the test; dispose the engine (bound to this loop) after."""
+    async with db_session.get_engine().begin() as conn:
+        await conn.execute(text(f"TRUNCATE {TABLES} CASCADE"))
+    yield
+    await db_session.get_engine().dispose()
+    db_session.get_engine.cache_clear()
+    db_session.get_sessionmaker.cache_clear()
+
+
+@pytest.fixture
+async def app(db: None, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[object]:
+    """The app with its lifespan running, but no background worker: tests
+    drive the worker explicitly with `run_once()` so they are deterministic."""
+    monkeypatch.setenv("WORKER_ENABLED", "false")
+    get_settings.cache_clear()
+    from strata.api.main import create_app
+    from strata.ingestion.worker import IngestionWorker
+
+    application = create_app()
+    async with application.router.lifespan_context(application):
+        application.state.test_worker = IngestionWorker(
+            db_session.get_sessionmaker(), factory.get_embeddings()
+        )
+        yield application
+
+
+@pytest.fixture
+async def client(app: object) -> AsyncIterator[AsyncClient]:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:  # type: ignore[arg-type]
+        yield c

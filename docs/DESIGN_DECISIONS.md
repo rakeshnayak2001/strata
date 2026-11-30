@@ -46,3 +46,56 @@ The migration only runs its body if an `auth` schema exists. Plain Postgres (doc
 ### Full-text column maintained by Postgres
 
 `chunks.tsv` is a `GENERATED ALWAYS AS (to_tsvector('english', content)) STORED` column with a GIN index. The database keeps it in sync, so the BM25 side of hybrid search can't drift from the content the vector side sees.
+
+## Phase 2: ingestion
+
+### Parsers produce structure, not just text
+
+Every parser emits a flat list of `Block`s: headings with a level, and paragraphs with a page number. The chunkers only ever see blocks, so a new format never touches chunking. Parsers work hard to recover headings, because headings power two things:
+
+1. The recursive chunker never lets a chunk cross a heading.
+2. Each chunk is embedded as `Title > Part III > Article 21\n\n<text>`, a "contextual header". A chunk saying "No person shall be deprived of his life…" is much easier to retrieve for "what does Article 21 say?" once its embedding carries the heading. The stored `content` stays the raw text, so BM25 and citations show exactly what the document says.
+
+How each parser finds headings: PDF uses font sizes (the most common size is body text; noticeably larger short lines are headings, with levels ranked by size). DOCX uses paragraph styles. Markdown uses `#`. Web pages go through trafilatura, which strips navigation and boilerplate and emits Markdown, which then goes through the Markdown parser.
+
+### Chunking trade-offs
+
+| Strategy | How it splits | Good at | Weak at |
+| --- | --- | --- | --- |
+| `fixed` (400 tok, 60 overlap) | Sliding window over words | Predictable sizes; a baseline | Cuts mid-sentence; mixes sections; overlap duplicates tokens |
+| `recursive` (default) | Heading → paragraph → sentence → word, packing up to the size | Chunks are coherent units (an Article, a clause); no wasted overlap | Uneven sizes; very short sections make small chunks |
+| `semantic` | Breaks where neighbouring-sentence similarity drops below the 90th-percentile distance | Unstructured prose (transcripts, essays) | One embedding per sentence at ingest (≈ 20–50× the embedding calls); results depend on the embedder |
+
+Recursive is the default because the target corpora (legislation, circulars, docs) are well structured, and a heading is a better boundary than any learned similarity signal. Phase 6's benchmark measures retrieval quality for each strategy rather than assuming it.
+
+Token counts use a provider-neutral approximation (word pieces of up to 6 characters, plus punctuation, within ~10% of BPE on English). Chunk sizes only need to be consistent, and a vendor tokenizer would tie ingestion to that vendor.
+
+### Idempotent ingestion
+
+The content hash is SHA-256 of the *normalised extracted text* (NFKC, lowercased, whitespace collapsed), not the raw bytes. The same PDF re-exported, or a web page whose markup changed but whose text didn't, is recognised as a duplicate. A unique constraint on `(collection_id, content_hash)` enforces it in the database. The job ends in stage `duplicate`, pointing at the existing document.
+
+Re-running a job is also safe: the final step deletes the document's old chunks and inserts the new ones in one transaction. A retried or crashed job never leaves half a document searchable, or a document indexed twice.
+
+### Jobs, retries and live progress
+
+Uploads return `202 Accepted` immediately. The document row exists from that moment (status `queued`), so the UI can show it, and the bytes wait in `jobs.input_blob` until parsed, then get dropped.
+
+- **Queue:** a Postgres table; workers claim jobs with `FOR UPDATE SKIP LOCKED` (see phase 1). Each stage refreshes `locked_at`, which acts as a heartbeat; a `running` job silent for 10 minutes is assumed dead and can be claimed again.
+- **Retries:** only transient failures (provider 429/5xx, timeouts, network errors) are retried, with 10s/40s/160s backoff. A corrupt PDF fails immediately with a readable error, because retrying it would only burn time.
+- **Live status:** every state change runs `pg_notify('strata_jobs', …)` *inside the same transaction*. Postgres delivers notifications only on commit, so listeners never see a stage that later rolls back. Each API process holds one `LISTEN` connection and fans events out to SSE clients. Since events travel through Postgres, a browser connected to instance A sees a worker on instance B.
+- **SSE over WebSockets:** the stream is one-way, it's plain HTTP (works through every proxy and CDN), and `EventSource` reconnects on its own. The endpoint subscribes *before* reading the current state, so no event can fall into the gap, and sends a keep-alive comment every 15s so idle proxies don't drop the connection.
+
+### URL ingestion is an SSRF risk, handled explicitly
+
+`ingest_url` is reachable from the public demo and from MCP clients, so the server fetches URLs chosen by strangers. `strata/ingestion/fetch.py` therefore:
+
+- allows only http(s) on standard ports and rejects URLs with embedded credentials;
+- resolves the hostname and requires every address to be public (blocking `localhost`, `10.x`, `169.254.169.254` cloud metadata, IPv6 loopback, …);
+- follows redirects by hand, re-checking each hop;
+- caps the body at 10 MB and accepts only HTML, text and PDF.
+
+The remaining gap is DNS rebinding between our lookup and the HTTP client's. The fix is to pin the checked IP for the connection; that's listed under "what I'd do next".
+
+### Auth
+
+Requests carry a Supabase JWT, verified against the project's JWKS (asymmetric keys) or the legacy HS256 secret. With no token, a caller is anonymous and acts as the demo user: they can read public collections, and outside production they can also write, so local development needs no Supabase project. Someone else's collection returns 404, not 403, so ids can't be probed.
