@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
-
 import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
@@ -10,17 +8,10 @@ from strata.api.main import create_app
 from strata.db.session import get_engine
 
 
-@pytest.fixture
-async def client() -> AsyncIterator[AsyncClient]:
+async def test_healthz() -> None:
     transport = ASGITransport(app=create_app())
-    async with AsyncClient(transport=transport, base_url="http://test") as c:
-        yield c
-    await get_engine().dispose()
-    get_engine.cache_clear()
-
-
-async def test_healthz(client: AsyncClient) -> None:
-    response = await client.get("/healthz")
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.get("/healthz")
     assert response.status_code == 200
     assert response.json()["status"] == "ok"
 
@@ -49,13 +40,11 @@ async def test_readyz_degraded_without_provider_key(
 
 
 @pytest.mark.db
-async def test_schema_has_vector_and_fulltext_indexes() -> None:
+async def test_schema_has_vector_and_fulltext_indexes(db: None) -> None:
     async with get_engine().connect() as conn:
         rows = await conn.execute(
             text("SELECT indexname, indexdef FROM pg_indexes WHERE tablename = 'chunks'")
         )
         indexes: dict[str, str] = {name: ddl for name, ddl in rows.all()}
-    await get_engine().dispose()
-    get_engine.cache_clear()
     assert "USING hnsw (embedding vector_cosine_ops)" in indexes["ix_chunks_embedding_hnsw"]
     assert "USING gin (tsv)" in indexes["ix_chunks_tsv"]
