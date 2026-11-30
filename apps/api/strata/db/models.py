@@ -24,6 +24,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     Integer,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -66,7 +67,10 @@ class Collection(Base):
     is_public: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = _created_at()
 
-    documents: Mapped[list[Document]] = relationship(back_populates="collection")
+    # Deletion cascades in the database (ON DELETE CASCADE), not in the ORM.
+    documents: Mapped[list[Document]] = relationship(
+        back_populates="collection", cascade="all, delete-orphan", passive_deletes=True
+    )
 
 
 class Document(Base):
@@ -82,7 +86,10 @@ class Document(Base):
     title: Mapped[str] = mapped_column(Text)
     source_type: Mapped[str] = mapped_column(String(16))  # pdf | docx | md | txt | url
     source_uri: Mapped[str | None] = mapped_column(Text)
-    content_hash: Mapped[str] = mapped_column(String(64))
+    # Null until the job has parsed the content (the row is created at upload
+    # time so the UI can list it). Postgres treats NULLs as distinct, so the
+    # unique constraint only applies once the hash is known.
+    content_hash: Mapped[str | None] = mapped_column(String(64))
     status: Mapped[str] = mapped_column(String(16), default="queued")
     error: Mapped[str | None] = mapped_column(Text)
     tags: Mapped[list[str]] = mapped_column(ARRAY(Text), default=list)
@@ -143,12 +150,15 @@ class Job(Base):
     user_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), index=True)
     kind: Mapped[str] = mapped_column(String(32))
     payload: Mapped[dict[str, Any]] = mapped_column(default=dict)
-    status: Mapped[str] = mapped_column(String(16), default="queued")
+    status: Mapped[str] = mapped_column(String(16), default="queued")  # queued|running|done|failed
     # queued -> parsing -> chunking -> embedding -> indexed (or failed)
     stage: Mapped[str] = mapped_column(String(16), default="queued")
     progress: Mapped[float] = mapped_column(Float, default=0.0)
     error: Mapped[str | None] = mapped_column(Text)
     attempts: Mapped[int] = mapped_column(Integer, default=0)
+    # Uploaded file bytes, held only until the parse stage has run.
+    input_blob: Mapped[bytes | None] = mapped_column(LargeBinary, deferred=True)
+    result: Mapped[dict[str, Any]] = mapped_column(default=dict)
     document_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("documents.id", ondelete="CASCADE")
     )
