@@ -19,8 +19,8 @@ from strata.api.schemas import DocumentOut, IngestAccepted, UrlIngest, clean_tag
 from strata.config import Settings, get_settings
 from strata.db.models import Collection, Document
 from strata.db.session import get_session
-from strata.ingestion import jobs
 from strata.ingestion.parsers import ParseError, detect_source_type
+from strata.ingestion.service import enqueue_document, url_document
 from strata.ingestion.worker import IngestionWorker
 
 router = APIRouter(tags=["documents"])
@@ -36,15 +36,8 @@ async def _accept(
     payload: dict[str, object],
     blob: bytes | None = None,
 ) -> IngestAccepted:
-    session.add(document)
-    await session.flush()
-    job = await jobs.enqueue(
-        session,
-        user_id=collection.user_id,
-        kind=kind,
-        payload=payload,
-        document_id=document.id,
-        blob=blob,
+    job = await enqueue_document(
+        session, collection, document, kind=kind, payload=payload, blob=blob
     )
     await session.commit()
     if worker is not None:
@@ -118,16 +111,8 @@ async def ingest_url(
     worker: IngestionWorker | None = Depends(get_worker),
 ) -> IngestAccepted:
     url = str(body.url)
-    document = Document(
-        collection_id=collection.id,
-        user_id=collection.user_id,
-        title=body.title or url,
-        source_type="url",
-        source_uri=url,
-        status="queued",
-        tags=body.tags,
-        doc_date=body.doc_date,
-        metadata_={},
+    document = url_document(
+        collection, url, title=body.title, tags=body.tags, doc_date=body.doc_date
     )
     return await _accept(
         session,
