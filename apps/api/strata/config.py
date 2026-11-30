@@ -6,6 +6,7 @@ read once and cached; tests override them with `get_settings.cache_clear()`.
 
 from __future__ import annotations
 
+import uuid
 from functools import lru_cache
 from typing import Literal
 
@@ -54,8 +55,28 @@ class Settings(BaseSettings):
     openai_api_key: SecretStr | None = None
     anthropic_api_key: SecretStr | None = None
 
+    # --- Ingestion ---------------------------------------------------------------
+    worker_enabled: bool = True  # run the ingestion worker inside the API process
+    worker_concurrency: int = 2
+    job_max_attempts: int = 3
+    max_upload_mb: int = 20
+    url_fetch_timeout_s: float = 15.0
+
+    # --- Auth ------------------------------------------------------------------------
+    # Supabase project URL: enables JWT verification against its JWKS endpoint.
+    supabase_url: str | None = None
+    # Legacy HS256 JWT secret (Supabase projects created before asymmetric keys).
+    supabase_jwt_secret: SecretStr | None = None
+    # Owner of the public demo collection, and of anonymous requests in dev.
+    demo_user_id: uuid.UUID = uuid.UUID("00000000-0000-0000-0000-00000000d3e0")
+
     # --- Web -------------------------------------------------------------------
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:3000"])
+
+    @property
+    def asyncpg_dsn(self) -> str:
+        """The DATABASE_URL without SQLAlchemy's driver suffix, for raw asyncpg."""
+        return self.database_url.replace("postgresql+asyncpg://", "postgresql://", 1)
 
 
 @lru_cache
