@@ -1,0 +1,64 @@
+# Local development: Postgres + pgvector, the API (hot reload) and the web app.
+#   cp .env.example .env   # add at least GEMINI_API_KEY, or set LLM_PROVIDER=fake
+#   docker compose up
+# API: http://localhost:8000/docs   Web: http://localhost:3000
+name: strata
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: strata
+    ports: ["5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d strata"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build:
+      context: ./apps/api
+      args:
+        # Set to "" for a slim image without torch (no local reranker/embeddings).
+        EXTRAS: ${API_EXTRAS---extra local}
+    env_file: [.env]
+    environment:
+      DATABASE_URL: postgresql+asyncpg://postgres:postgres@db:5432/strata
+      CORS_ORIGINS: '["http://localhost:3000"]'
+    command: >
+      sh -c "alembic upgrade head &&
+             uvicorn strata.api.main:app --host 0.0.0.0 --port 8000 --reload --reload-dir strata"
+    ports: ["8000:8000"]
+    volumes:
+      - ./apps/api/strata:/app/strata
+      - hf-cache:/root/.cache/huggingface # downloaded local models survive rebuilds
+    depends_on:
+      db: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz')"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  web:
+    image: node:22-alpine
+    working_dir: /app
+    command: sh -c "npm ci && npm run dev -- --hostname 0.0.0.0"
+    environment:
+      NEXT_PUBLIC_API_URL: http://localhost:8000
+      WATCHPACK_POLLING: "true"
+    ports: ["3000:3000"]
+    volumes:
+      - ./apps/web:/app
+      - web-node-modules:/app/node_modules
+    depends_on:
+      api: { condition: service_healthy }
+
+volumes:
+  pgdata:
+  hf-cache:
+  web-node-modules:

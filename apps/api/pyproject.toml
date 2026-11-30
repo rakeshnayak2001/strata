@@ -1,0 +1,73 @@
+[project]
+name = "strata"
+version = "0.1.0"
+description = "Agentic RAG engine with hybrid retrieval, evals and an MCP server."
+readme = "README.md"
+requires-python = ">=3.11,<3.13"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "pydantic>=2.9",
+    "pydantic-settings>=2.6",
+    "sqlalchemy[asyncio]>=2.0.36",
+    "asyncpg>=0.30",
+    "alembic>=1.14",
+    "pgvector>=0.3.6",
+    "httpx>=0.27",
+    "tenacity>=9.0",
+    # LLM / embedding provider SDKs. All are thin HTTP clients; imported lazily
+    # so a missing key or SDK never breaks start-up for the other providers.
+    "google-genai>=1.0",
+    "openai>=1.55",
+    "anthropic>=0.40",
+    "groq>=0.13",
+]
+
+[project.optional-dependencies]
+# Local models (embeddings fallback + cross-encoder reranker). Pulls in torch,
+# so it is opt-in for dev machines and CI but installed in the Docker image.
+local = ["sentence-transformers>=3.3"]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "pytest-cov>=6.0",
+    "ruff>=0.8",
+    "mypy>=1.13",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["strata"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "ASYNC", "RUF"]
+ignore = ["B008"] # FastAPI's Depends() in defaults is idiomatic
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+plugins = ["pydantic.mypy"]
+exclude = ["strata/db/migrations/"]
+
+[[tool.mypy.overrides]]
+module = ["pgvector.*", "sentence_transformers.*", "groq.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
+testpaths = ["tests"]
+markers = [
+    "db: needs a running Postgres with pgvector (DATABASE_URL)",
+    "live: calls a real LLM provider; skipped unless keys are set",
+]
