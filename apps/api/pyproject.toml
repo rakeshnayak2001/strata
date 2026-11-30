@@ -27,6 +27,7 @@ dependencies = [
     "trafilatura>=2.4.0",
     "python-multipart>=0.0.34",
     "pyjwt>=2.15.1",
+    "langgraph>=1.2.24",
 ]
 
 [project.optional-dependencies]

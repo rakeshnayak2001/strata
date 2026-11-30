@@ -118,3 +118,11 @@ class SearchResponse(BaseModel):
     hits: list[SearchHit]
     timings_ms: dict[str, float]
     degraded: list[str]
+
+
+class AskRequest(BaseModel):
+    question: str = Field(min_length=1, max_length=4000)
+    conversation_id: uuid.UUID | None = None
+    mode: RetrievalMode = "hybrid_rerank"
+    filters: RetrievalFilters | None = None
+    stream: bool = True

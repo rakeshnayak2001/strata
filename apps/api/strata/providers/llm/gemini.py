@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
 from typing import Any
 
 from pydantic import BaseModel
@@ -18,7 +19,7 @@ class GeminiLLM(LLMProvider):
 
         self._client = genai.Client(api_key=api_key)
 
-    async def _generate(self, messages: list[Message], **config: Any) -> Any:
+    def _request(self, messages: list[Message], **config: Any) -> dict[str, Any]:
         from google.genai import types
 
         system, turns = split_system(messages)
@@ -29,18 +30,38 @@ class GeminiLLM(LLMProvider):
             )
             for m in turns
         ]
+        return {
+            "model": self.model,
+            "contents": contents,
+            "config": types.GenerateContentConfig(
+                system_instruction=system,
+                http_options=types.HttpOptions(timeout=int(self.timeout_s * 1000)),
+                **config,
+            ),
+        }
+
+    async def _generate(self, messages: list[Message], **config: Any) -> Any:
         try:
             return await self._client.aio.models.generate_content(
-                model=self.model,
-                contents=contents,
-                config=types.GenerateContentConfig(
-                    system_instruction=system,
-                    http_options=types.HttpOptions(timeout=int(self.timeout_s * 1000)),
-                    **config,
-                ),
+                **self._request(messages, **config)
             )
         except Exception as exc:
             raise to_provider_error(self.name, exc) from exc
+
+    async def _stream(
+        self, messages: list[Message], *, temperature: float, max_tokens: int
+    ) -> AsyncIterator[str | Usage]:
+        request = self._request(messages, temperature=temperature, max_output_tokens=max_tokens)
+        usage = Usage()
+        try:
+            async for chunk in await self._client.aio.models.generate_content_stream(**request):
+                if chunk.usage_metadata is not None:
+                    usage = self._usage(chunk)  # cumulative; the last one wins
+                if chunk.text:
+                    yield chunk.text
+        except Exception as exc:
+            raise to_provider_error(self.name, exc) from exc
+        yield usage
 
     @staticmethod
     def _usage(response: Any) -> Usage:
