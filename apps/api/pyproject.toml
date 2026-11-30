@@ -32,7 +32,7 @@ dependencies = [
 [project.optional-dependencies]
 # Local models (embeddings fallback + cross-encoder reranker). Pulls in torch,
 # so it is opt-in for dev machines and CI but installed in the Docker image.
-local = ["sentence-transformers>=3.3"]
+local = ["sentence-transformers>=3.3", "torch>=2.5"]
 
 [dependency-groups]
 dev = [
@@ -42,6 +42,16 @@ dev = [
     "ruff>=0.8",
     "mypy>=1.13",
 ]
+
+# CPU-only torch wheels: the deploy targets have no GPU, and the CUDA builds
+# add ~2 GB to the image.
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
 
 [build-system]
 requires = ["hatchling"]
