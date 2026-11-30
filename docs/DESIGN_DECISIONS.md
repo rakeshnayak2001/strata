@@ -181,3 +181,13 @@ Conversation memory is a short LLM-written summary per conversation (`conversati
 ### Offline mode
 
 With `LLM_PROVIDER=fake`, a rule-based "offline brain" (`strata/agent/offline.py`) answers each prompt: greetings are small talk, "X and Y" questions are complex, answers are extracted sentences with citations, and the critic checks word overlap. The whole product, streaming timeline included, runs with no API key. It is never used for reported numbers.
+
+## Phase 5: the MCP server
+
+See [`docs/MCP.md`](MCP.md) for the tools, client configs and verification steps. The main decisions:
+
+- **Why MCP at all.** A RAG system is usually an app you visit. Exposed over MCP, the same knowledge base becomes a tool that any agent (Claude Desktop, Cursor, a custom agent) can call, with grounded, cited answers and no glue code. That's the product angle: "your docs, as a tool any AI agent can use".
+- **Two tools for two kinds of caller.** `search_knowledge` returns raw ranked passages for a capable model that wants to reason over sources itself. `ask` returns Strata's checked answer, for callers that want a grounded result and its sources. Both reuse the exact services behind the web app, so retrieval quality is identical everywhere.
+- **Stateless Streamable HTTP.** No sessions in memory, so it scales horizontally behind any load balancer; credentials travel with every request.
+- **API keys, not OAuth (yet).** MCP's spec supports OAuth 2.1 for remote servers, which is what you'd want for third-party clients acting on a user's behalf. For a personal knowledge base, a revocable bearer key is much simpler to set up in Claude Desktop and Cursor, and the middleware already accepts Supabase JWTs, so moving to OAuth means adding a token verifier, not changing the tools.
+- **Errors the model can act on.** Expected failures (unknown collection, read-only collection, private URL, LLM outage) are raised as `ToolError`s with a readable message, such as "no collection 'x'; available: Rights, Demo", so the calling model can correct itself. Unexpected exceptions reach the client only as a generic error, so internals don't leak.

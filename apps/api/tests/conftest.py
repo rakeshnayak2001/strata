@@ -39,6 +39,9 @@ async def _db_reachable() -> bool:
         return bool(result["ok"])
     except Exception:
         return False
+    finally:
+        # The probe runs in a throwaway event loop: close its connections there.
+        await db_session.get_engine().dispose()
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
@@ -46,6 +49,7 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
         return
     reachable = asyncio.run(_db_reachable())
     db_session.get_engine.cache_clear()  # engine was bound to that temporary loop
+    db_session.get_sessionmaker.cache_clear()
     if reachable:
         return
     skip = pytest.mark.skip(reason="Postgres with pgvector not reachable at DATABASE_URL")
@@ -57,6 +61,7 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
 # --- database / app fixtures ----------------------------------------------------
 
 from collections.abc import AsyncIterator  # noqa: E402
+from typing import Any  # noqa: E402
 
 from httpx import ASGITransport, AsyncClient  # noqa: E402
 from sqlalchemy import text  # noqa: E402
@@ -87,14 +92,46 @@ async def app(db: None, monkeypatch: pytest.MonkeyPatch) -> AsyncIterator[object
     from strata.ingestion.worker import IngestionWorker
 
     application = create_app()
-    async with application.router.lifespan_context(application):
-        application.state.test_worker = IngestionWorker(
-            db_session.get_sessionmaker(), factory.get_embeddings()
-        )
-        yield application
+    # The lifespan holds anyio task groups (the MCP session manager), which must
+    # be entered and exited in the same task, so it runs in a task of its own.
+    started, stop = asyncio.Event(), asyncio.Event()
+
+    async def run_lifespan() -> None:
+        async with application.router.lifespan_context(application):
+            started.set()
+            await stop.wait()
+
+    task = asyncio.create_task(run_lifespan())
+    await started.wait()
+    application.state.test_worker = IngestionWorker(
+        db_session.get_sessionmaker(), factory.get_embeddings()
+    )
+    yield application
+    stop.set()
+    await task
 
 
 @pytest.fixture
 async def client(app: object) -> AsyncIterator[AsyncClient]:
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:  # type: ignore[arg-type]
         yield c
+
+
+@pytest.fixture
+async def live_url(app: Any) -> AsyncIterator[str]:
+    """Serve the app over a real socket. httpx's in-process ASGI transport
+    buffers whole responses, so streaming can only be tested this way."""
+    import socket
+
+    import uvicorn
+
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    server = uvicorn.Server(uvicorn.Config(app, port=port, log_level="warning", lifespan="off"))
+    task = asyncio.create_task(server.serve())
+    while not server.started:  # noqa: ASYNC110 - uvicorn exposes a flag, not an event
+        await asyncio.sleep(0.02)
+    yield f"http://127.0.0.1:{port}"
+    server.should_exit = True
+    await task

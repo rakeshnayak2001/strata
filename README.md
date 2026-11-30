@@ -10,8 +10,8 @@
 | 2 | Ingestion: parsers, 3 chunkers, idempotent embedding, background jobs with SSE | ✅ |
 | 3 | Retrieval: vector + BM25, RRF, pluggable reranker, filters | ✅ |
 | 4 | Agent: LangGraph router → planner → retrieve → generate → critic loop, streaming, memory | ✅ (offline brain; live LLM run pending a Gemini key) |
-| 5 | MCP server | ⏳ |
-| 6 | Evals and benchmark | |
+| 5 | MCP server: 4 tools + resources, stdio and Streamable HTTP, API keys, verified with MCP Inspector | ✅ |
+| 6 | Evals and benchmark | ⏳ (needs a Gemini key for real numbers) |
 | 7 | Cache, traces, rate limiting | |
 | 8–9 | Frontend app and visual layer | |
 | 10 | Demo corpus, deployment, docs | |

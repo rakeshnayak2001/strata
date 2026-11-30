@@ -2,11 +2,10 @@
 
 - A `Bearer` Supabase JWT → that user. Verified against the project's JWKS
   (asymmetric keys, SUPABASE_URL) or the legacy HS256 secret.
+- A `Bearer sk_strata_...` API key → its owner (MCP clients, scripts).
 - No token → anonymous. Anonymous callers act as the demo user: they can read
   public collections everywhere, and outside production they can also write
   (so local development works without setting up Supabase).
-
-API keys for the MCP HTTP transport are added in phase 5.
 """
 
 from __future__ import annotations
@@ -20,7 +19,9 @@ import jwt
 from fastapi import Depends, HTTPException, Request, status
 from jwt.types import Options
 
+from strata.api.keys import looks_like_key, resolve_key
 from strata.config import Settings, get_settings
+from strata.db.session import get_sessionmaker
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,22 +53,37 @@ def _decode(token: str, settings: Settings) -> dict[str, Any]:
             audience="authenticated",
             options=options,
         )
-    raise HTTPException(status.HTTP_401_UNAUTHORIZED, "authentication is not configured")
+    raise AuthError("authentication is not configured")
 
 
-def get_principal(request: Request, settings: Settings = Depends(get_settings)) -> Principal:
-    header = request.headers.get("authorization", "")
-    scheme, _, token = header.partition(" ")
+class AuthError(Exception):
+    pass
+
+
+async def authenticate(authorization: str | None, settings: Settings) -> Principal:
+    """Resolve an Authorization header. Shared by the REST API and the MCP server."""
+    scheme, _, token = (authorization or "").partition(" ")
     if not token or scheme.lower() != "bearer":
         return Principal(settings.demo_user_id, anonymous=True)
+    if looks_like_key(token):
+        async with get_sessionmaker()() as session:
+            user_id = await resolve_key(session, token.strip())
+        if user_id is None:
+            raise AuthError("invalid or revoked API key")
+        return Principal(user_id, anonymous=False)
     try:
         claims = _decode(token, settings)
         return Principal(uuid.UUID(claims["sub"]), anonymous=False)
     except (jwt.PyJWTError, ValueError) as exc:
+        raise AuthError("invalid or expired token") from exc
+
+
+async def get_principal(request: Request, settings: Settings = Depends(get_settings)) -> Principal:
+    try:
+        return await authenticate(request.headers.get("authorization"), settings)
+    except AuthError as exc:
         raise HTTPException(
-            status.HTTP_401_UNAUTHORIZED,
-            "invalid or expired token",
-            headers={"WWW-Authenticate": "Bearer"},
+            status.HTTP_401_UNAUTHORIZED, str(exc), headers={"WWW-Authenticate": "Bearer"}
         ) from exc
 
 
