@@ -61,7 +61,9 @@ from collections.abc import AsyncIterator  # noqa: E402
 from httpx import ASGITransport, AsyncClient  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 
-TABLES = "collections, documents, chunks, jobs, queries, traces, semantic_cache, api_keys"
+TABLES = (
+    "collections, documents, chunks, jobs, queries, traces, semantic_cache, api_keys, conversations"
+)
 
 
 @pytest.fixture

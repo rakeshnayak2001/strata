@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import AsyncIterator
 from typing import Any
 
 from pydantic import BaseModel
@@ -38,6 +39,26 @@ class _ChatCompletionsLLM(LLMProvider):
         return Completion(
             response.choices[0].message.content or "", self._usage(response), self.model
         )
+
+    async def _stream(
+        self, messages: list[Message], *, temperature: float, max_tokens: int
+    ) -> AsyncIterator[str | Usage]:
+        params: dict[str, Any] = {"temperature": temperature, "max_tokens": max_tokens}
+        if self.name == "openai":
+            params["stream_options"] = {"include_usage": True}
+        stream = await self._create(messages, stream=True, **params)
+        usage = Usage()
+        try:
+            async for chunk in stream:
+                # OpenAI sends usage on a final chunk; Groq on chunk.x_groq.usage.
+                raw = chunk.usage or getattr(getattr(chunk, "x_groq", None), "usage", None)
+                if raw is not None:
+                    usage = Usage(raw.prompt_tokens, raw.completion_tokens)
+                if chunk.choices and chunk.choices[0].delta.content:
+                    yield chunk.choices[0].delta.content
+        except Exception as exc:
+            raise to_provider_error(self.name, exc) from exc
+        yield usage
 
 
 class OpenAILLM(_ChatCompletionsLLM):

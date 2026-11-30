@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
 from typing import TYPE_CHECKING, Any, cast
 
 from pydantic import BaseModel
@@ -54,6 +55,22 @@ class AnthropicLLM(LLMProvider):
         except Exception as exc:
             raise to_provider_error(self.name, exc) from exc
         return Completion(self._text(response), self._usage(response), self.model)
+
+    async def _stream(
+        self, messages: list[Message], *, temperature: float, max_tokens: int
+    ) -> AsyncIterator[str | Usage]:
+        system, payload = self._split(messages)
+        kwargs: dict[str, Any] = {"system": system} if system else {}
+        try:
+            async with self._client.messages.stream(
+                model=self.model, max_tokens=max_tokens, messages=payload, **kwargs
+            ) as stream:
+                async for text in stream.text_stream:
+                    yield text
+                final = await stream.get_final_message()
+        except Exception as exc:
+            raise to_provider_error(self.name, exc) from exc
+        yield self._usage(final)
 
     async def _structured(
         self, messages: list[Message], schema: type[BaseModel], *, max_tokens: int

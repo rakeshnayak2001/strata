@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
 from typing import Any
 
 from pydantic import BaseModel
@@ -43,6 +43,14 @@ class FakeLLM(LLMProvider):
     ) -> Completion:
         out = self._respond(messages, None)
         return Completion(out, self._usage(messages, out), self.model)
+
+    async def _stream(
+        self, messages: list[Message], *, temperature: float, max_tokens: int
+    ) -> AsyncIterator[str | Usage]:
+        out = self._respond(messages, None)
+        for i, word in enumerate(out.split(" ")):
+            yield word if i == 0 else " " + word
+        yield self._usage(messages, out)
 
     async def _structured(
         self, messages: list[Message], schema: type[BaseModel], *, max_tokens: int
