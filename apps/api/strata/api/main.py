@@ -11,7 +11,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from strata import __version__
-from strata.api.routes import collections, documents, health, jobs, search
+from strata.api.routes import ask, collections, documents, health, jobs, search
 from strata.config import get_settings
 from strata.db.session import get_engine, get_sessionmaker
 from strata.ingestion.events import JobEventHub
@@ -80,7 +80,7 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
-    for module in (health, collections, documents, jobs, search):
+    for module in (health, collections, documents, jobs, search, ask):
         app.include_router(module.router)
     return app
 

@@ -1,6 +1,6 @@
 """The two provider interfaces the rest of Strata depends on.
 
-Public methods (`complete`, `structured`, `embed`) live here and own the
+Public methods (`complete`, `stream`, `structured`, `embed`) live here and own the
 cross-cutting behaviour: retries with backoff, latency/token/cost recording,
 JSON validation and batching. Concrete providers only implement the
 underscore methods, i.e. "turn this request into one SDK call".
@@ -8,11 +8,12 @@ underscore methods, i.e. "turn this request into one SDK call".
 
 from __future__ import annotations
 
+import asyncio
 import json
 import math
 import time
 from abc import ABC, abstractmethod
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from functools import partial
 from typing import TypeVar
 
@@ -78,6 +79,36 @@ class LLMProvider(ABC):
         self._record("completion", result.usage, started)
         return result
 
+    async def stream(
+        self, messages: list[Message], *, temperature: float = 0.2, max_tokens: int = 2048
+    ) -> AsyncIterator[str]:
+        """Yield the answer as text deltas.
+
+        Transient errors are retried only *before* the first token: once text
+        has reached the user, a retry would duplicate it, so a mid-stream
+        failure propagates and the caller decides what to show.
+        """
+        started = time.perf_counter()
+        usage = Usage()
+        for attempt in range(1, self.max_retries + 1):
+            emitted = False
+            try:
+                async for item in self._stream(
+                    messages, temperature=temperature, max_tokens=max_tokens
+                ):
+                    if isinstance(item, Usage):
+                        usage = item
+                    elif item:
+                        emitted = True
+                        yield item
+                break
+            except ProviderError as exc:
+                if emitted or not exc.transient or attempt == self.max_retries:
+                    self._record("stream", usage, started)
+                    raise
+                await asyncio.sleep(min(20.0, 2.0**attempt))
+        self._record("stream", usage, started)
+
     async def structured(
         self, messages: list[Message], schema: type[T], *, max_tokens: int = 2048
     ) -> StructuredCompletion[T]:
@@ -124,6 +155,16 @@ class LLMProvider(ABC):
     async def _complete(
         self, messages: list[Message], *, temperature: float, max_tokens: int
     ) -> Completion: ...
+
+    async def _stream(
+        self, messages: list[Message], *, temperature: float, max_tokens: int
+    ) -> AsyncIterator[str | Usage]:
+        """Yield text deltas, then (optionally) one final `Usage`. The default
+        makes a non-streaming call and yields it whole, so a provider without
+        streaming still works."""
+        result = await self._complete(messages, temperature=temperature, max_tokens=max_tokens)
+        yield result.text
+        yield result.usage
 
     @abstractmethod
     async def _structured(

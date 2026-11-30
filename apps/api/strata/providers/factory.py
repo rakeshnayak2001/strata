@@ -61,9 +61,11 @@ def build_llm(
         from strata.providers.llm.anthropic import AnthropicLLM
 
         return AnthropicLLM(model, api_key=_key("anthropic", settings.anthropic_api_key), **common)
+    from strata.agent.offline import offline_brain
     from strata.providers.llm.fake import FakeLLM
 
-    return FakeLLM(model, **common)
+    # Offline mode: a rule-based brain that answers the agent's prompts.
+    return FakeLLM(model, handler=offline_brain, **common)
 
 
 def resolve_embedding_provider(settings: Settings) -> EmbeddingProviderName:

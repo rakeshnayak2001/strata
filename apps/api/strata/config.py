@@ -65,6 +65,14 @@ class Settings(BaseSettings):
     retrieval_candidates: int = 30
     rrf_k: int = 60
 
+    # --- Agent -------------------------------------------------------------------
+    agent_context_k: int = 6  # passages given to the generator
+    agent_context_token_budget: int = 3000
+    # Share of the answer's claims the critic must find supported.
+    critic_threshold: float = 0.8
+    # Extra retrieve-and-regenerate rounds the critic may trigger.
+    agent_max_refinements: int = 1
+
     # --- Ingestion ---------------------------------------------------------------
     worker_enabled: bool = True  # run the ingestion worker inside the API process
     worker_concurrency: int = 2

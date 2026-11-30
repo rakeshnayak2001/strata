@@ -4,6 +4,7 @@ free-tier quota exhaustion degrades service instead of breaking it."""
 from __future__ import annotations
 
 import logging
+from collections.abc import AsyncIterator
 
 from pydantic import BaseModel
 
@@ -42,6 +43,25 @@ class FallbackLLM(LLMProvider):
             return await self.secondary.complete(
                 messages, temperature=temperature, max_tokens=max_tokens
             )
+
+    async def stream(
+        self, messages: list[Message], *, temperature: float = 0.2, max_tokens: int = 2048
+    ) -> AsyncIterator[str]:
+        emitted = False
+        try:
+            async for delta in self.primary.stream(
+                messages, temperature=temperature, max_tokens=max_tokens
+            ):
+                emitted = True
+                yield delta
+        except ProviderError as exc:
+            if emitted:  # can't switch models halfway through an answer
+                raise
+            logger.warning("primary LLM failed (%s); falling back to %s", exc, self.secondary.name)
+            async for delta in self.secondary.stream(
+                messages, temperature=temperature, max_tokens=max_tokens
+            ):
+                yield delta
 
     async def structured(
         self, messages: list[Message], schema: type[T], *, max_tokens: int = 2048

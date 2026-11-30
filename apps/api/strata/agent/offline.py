@@ -1,0 +1,119 @@
+"""A deterministic, rule-based stand-in for the LLM, used with LLM_PROVIDER=fake.
+
+It answers each agent prompt (identified by its `TASK:` line) with simple
+heuristics: greetings are small talk, "X and Y" questions are complex,
+answers are extracted sentences from the top passages with citations, and
+the critic checks word overlap between each claim and its cited passage.
+
+It exists so the whole product (UI, streaming timeline, MCP tools, tests)
+runs end to end with no API key. It is not used for any reported number.
+"""
+
+from __future__ import annotations
+
+import re
+
+from pydantic import BaseModel
+
+from strata.agent.schemas import ABSTAIN_ANSWER, ClaimVerdict, Critique, Plan, RouteDecision
+from strata.ingestion.chunkers import split_sentences
+from strata.providers.types import Message
+
+_GREETING = re.compile(
+    r"^\s*(hi|hello|hey|thanks|thank you|good (morning|evening)|who are you)\b", re.I
+)
+_COMPLEX = re.compile(r"\b(and|compare|versus|vs\.?|difference between|both)\b", re.I)
+_WORD = re.compile(r"[a-z0-9]+")
+_STOP_WORDS = (
+    "a an the of to in on for and or is are was were be by with as at from that this it "
+    "what which who how does do did shall may can about under any"
+)
+_STOP = frozenset(_STOP_WORDS.split())
+
+
+def _section(text: str, label: str) -> str:
+    match = re.search(rf"{label}:\n(.*?)(?:\n\n[A-Z][A-Z ]+:\n|\Z)", text, re.S)
+    return match.group(1).strip() if match else ""
+
+
+def _content_words(text: str) -> set[str]:
+    return {
+        w for w in _WORD.findall(text.lower()) if w not in _STOP and (len(w) > 2 or w.isdigit())
+    }
+
+
+def _passages(context: str) -> dict[int, tuple[str, str]]:
+    """{number: (header, text)} from the numbered CONTEXT block."""
+    passages: dict[int, tuple[str, str]] = {}
+    for block in re.split(r"\n\n(?=\[\d+\] )", context):
+        match = re.match(r"\[(\d+)\] ([^\n]*)\n(.*)", block, re.S)
+        if match:
+            passages[int(match.group(1))] = (match.group(2), match.group(3).strip())
+    return passages
+
+
+def _route(question: str) -> RouteDecision:
+    if _GREETING.match(question):
+        return RouteDecision(route="small_talk", standalone_question=question)
+    route = "complex" if _COMPLEX.search(question) else "lookup"
+    return RouteDecision(route=route, standalone_question=question)
+
+
+def _plan(question: str) -> Plan:
+    parts = re.split(r",|\band\b|\bversus\b|\bvs\.?", question, flags=re.I)
+    queries = [p.strip(" ?.") for p in parts if len(p.strip(" ?.")) > 3]
+    return Plan(sub_queries=queries[:4] or [question])
+
+
+def _answer(question: str, context: str) -> str:
+    passages = _passages(context)
+    wanted = _content_words(question)
+    picked = []
+    for number, (header, text) in passages.items():
+        sentences = split_sentences(text) or [text]
+        best = max(sentences, key=lambda s: len(_content_words(s) & wanted))
+        # Relevant if the question matches the passage's text or its heading
+        # ("Article 21"), the way a reader would scan the context.
+        if _content_words(header + " " + best) & wanted:
+            picked.append(f"{best.rstrip().rstrip('.;:')} [{number}].")
+        if len(picked) == 2:
+            break
+    return " ".join(picked) if picked else ABSTAIN_ANSWER
+
+
+def _critique(answer: str, context: str) -> Critique:
+    if "don't know based on these documents" in answer:
+        return Critique(claims=[], refined_query=None)
+    passages = _passages(context)
+    claims = []
+    for sentence in split_sentences(answer):
+        cited = [int(n) for n in re.findall(r"\[(\d+)\]", sentence)]
+        words = _content_words(re.sub(r"\[\d+\]", "", sentence))
+        cited_text = " ".join(" ".join(passages.get(n, ("", ""))) for n in cited)
+        support = _content_words(cited_text)
+        supported = bool(words) and len(words & support) / len(words) >= 0.6
+        claims.append(ClaimVerdict(claim=sentence, supported=supported, citations=cited))
+    return Critique(claims=claims, refined_query=None)
+
+
+def offline_brain(messages: list[Message], schema: type[BaseModel] | None) -> str | BaseModel:
+    system = next((m.content for m in messages if m.role == "system"), "")
+    user = next((m.content for m in reversed(messages) if m.role == "user"), "")
+    task = system.split("\n", 1)[0].removeprefix("TASK:").strip()
+    question = _section(user, "QUESTION") or user
+
+    if task == "route":
+        return _route(question)
+    if task == "plan":
+        return _plan(question)
+    if task == "answer":
+        return _answer(question, _section(user, "CONTEXT"))
+    if task == "critique":
+        return _critique(_section(user, "ANSWER"), _section(user, "CONTEXT"))
+    if task == "small_talk":
+        return "Hi! I'm Strata. Ask me anything about the documents in this collection."
+    if task == "summarize":
+        return f"{_section(user, 'PREVIOUS SUMMARY')} | Q: {_section(user, 'USER')[:200]}"[-1500:]
+    if schema is not None:
+        return schema.model_validate({})
+    return f"[offline] {question[:200]}"
