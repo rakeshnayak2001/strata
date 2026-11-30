@@ -10,6 +10,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, HttpUrl, field_validator
 
 from strata.ingestion.chunkers import ChunkConfig, RecursiveConfig
+from strata.retrieval.types import RetrievalFilters, RetrievalMode
 
 
 class CollectionCreate(BaseModel):
@@ -89,3 +90,31 @@ def clean_tags(tags: list[str]) -> list[str]:
             if t:
                 seen[t] = None
     return list(seen)
+
+
+class SearchRequest(BaseModel):
+    query: str = Field(min_length=1, max_length=2000)
+    top_k: int = Field(8, ge=1, le=50)
+    mode: RetrievalMode = "hybrid_rerank"
+    filters: RetrievalFilters | None = None
+
+
+class SearchHit(BaseModel):
+    chunk_id: uuid.UUID
+    document_id: uuid.UUID
+    document_title: str
+    content: str
+    heading_path: list[str]
+    page_start: int | None
+    page_end: int | None
+    source_uri: str | None
+    score: float
+    signals: dict[str, float]
+
+
+class SearchResponse(BaseModel):
+    query: str
+    mode: RetrievalMode
+    hits: list[SearchHit]
+    timings_ms: dict[str, float]
+    degraded: list[str]

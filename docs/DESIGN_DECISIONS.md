@@ -99,3 +99,37 @@ The remaining gap is DNS rebinding between our lookup and the HTTP client's. The
 ### Auth
 
 Requests carry a Supabase JWT, verified against the project's JWKS (asymmetric keys) or the legacy HS256 secret. With no token, a caller is anonymous and acts as the demo user: they can read public collections, and outside production they can also write, so local development needs no Supabase project. Someone else's collection returns 404, not 403, so ids can't be probed.
+
+## Phase 3: retrieval
+
+### Why hybrid search
+
+Dense vectors and keyword search fail in opposite ways:
+
+- **Embeddings** match meaning: "can the police detain me without a reason?" finds Article 22 even though it shares almost no words with it. But they blur exact tokens. "Article 21" and "Article 12" embed almost identically, and acronyms ("CRR", "LCR"), circular numbers and names are often poorly represented.
+- **Keyword search** nails exact tokens but misses paraphrase and synonyms.
+
+Legal and regulatory text is full of both kinds of question, so Strata runs both searches and fuses them. Each search is a mode of its own (`vector`, `bm25`, `hybrid`, `hybrid_rerank`), so phase 6's benchmark measures what each layer adds instead of asserting it.
+
+### Why Reciprocal Rank Fusion
+
+Cosine similarity (0–1) and `ts_rank_cd` (unbounded, corpus-dependent) aren't on the same scale, so a weighted sum of raw scores needs per-corpus normalisation and tuning that silently breaks when the corpus changes. RRF uses only ranks: `score(d) = Σ 1 / (k + rank_i(d))`. It needs no tuning, it's robust, and a document that both searches rank highly beats one that only one of them loves. `k = 60` (from the original paper) flattens the advantage of the very top ranks; a small `k` makes fusion behave like "take each list's #1" (there's a test showing the difference).
+
+### Keyword search in Postgres, and its limits
+
+Strata's keyword side uses Postgres full-text search (`ts_rank_cd` with length normalisation) on a generated `tsvector`. Two details matter:
+
+- **OR, not AND.** `plainto_tsquery` ANDs every word, so a natural-language question rarely matches anything. The query is rewritten as an OR of its terms (stop words drop out), and ranking does the rest. The rewrite also strips tsquery operators, so user input can't inject query syntax.
+- **It isn't true BM25.** `ts_rank_cd` scores term frequency and proximity but has no inverse document frequency, so a rare term isn't weighted above a common one. That's acceptable here because the reranker reorders the candidates anyway. If it weren't, ParadeDB's `pg_search` extension adds real BM25 to Postgres without adding a service.
+
+### Filters inside the searches, not after
+
+Document, tag and date filters are `WHERE` clauses in both first-stage queries. Filtering after fusion would return fewer than `top_k` results for a selective filter. HNSW is approximate and filters during the graph walk, so a very selective filter can also starve it of candidates. Strata raises `hnsw.ef_search` to twice the requested depth, and on pgvector ≥ 0.8 enables `hnsw.iterative_scan`, which keeps walking the graph until enough rows pass the filter.
+
+### Reranking
+
+Both first-stage searches score the query and each chunk *independently* (a bi-encoder, so chunk vectors can be precomputed and indexed). A cross-encoder (`BAAI/bge-reranker-base`) reads the query and a passage *together*, which is far more accurate and far too slow for a whole corpus, but fine for 30 candidates: about 0.6s on a laptop CPU, measured. The reranker is an interface with local, Cohere, Jina and no-op implementations. If it fails, the request still succeeds with the fused order, and the result is marked `degraded: ["rerank"]` so traces and evals can see it happened. The model loads in the background at startup, because the first load takes about 20s.
+
+### Near-duplicate removal
+
+Overlapping fixed-size chunks, or the same paragraph in two near-identical circulars, can fill the context window with one fact. After ranking, any chunk whose word-bigram Jaccard similarity with a *better-ranked* chunk is ≥ 0.7 is dropped. A one-word edit to a short paragraph scores about 0.8; adjacent fixed-size chunks (sharing only the overlap) score far lower.

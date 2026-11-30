@@ -8,8 +8,8 @@
 | --- | --- | --- |
 | 1 | Scaffold: monorepo, docker-compose, schema + migrations, provider abstraction, health checks, CI | ✅ |
 | 2 | Ingestion: parsers, 3 chunkers, idempotent embedding, background jobs with SSE | ✅ |
-| 3 | Retrieval | ⏳ |
-| 4 | Agent | |
+| 3 | Retrieval: vector + BM25, RRF, pluggable reranker, filters | ✅ |
+| 4 | Agent | ⏳ |
 | 5 | MCP server | |
 | 6 | Evals and benchmark | |
 | 7 | Cache, traces, rate limiting | |

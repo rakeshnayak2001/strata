@@ -15,6 +15,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 LLMProviderName = Literal["gemini", "groq", "openai", "anthropic", "fake"]
 EmbeddingProviderName = Literal["gemini", "openai", "local", "fake"]
+RerankerName = Literal["local", "cohere", "jina", "none"]
 
 # pgvector's HNSW index needs a fixed-width column, so every embedding model we
 # support is configured to emit vectors of this size. See docs/DESIGN_DECISIONS.md.
@@ -54,6 +55,15 @@ class Settings(BaseSettings):
     groq_api_key: SecretStr | None = None
     openai_api_key: SecretStr | None = None
     anthropic_api_key: SecretStr | None = None
+
+    # --- Retrieval ---------------------------------------------------------------
+    reranker: RerankerName = "local"
+    reranker_model: str | None = None
+    cohere_api_key: SecretStr | None = None
+    jina_api_key: SecretStr | None = None
+    # How many candidates each first-stage search returns before fusion/reranking.
+    retrieval_candidates: int = 30
+    rrf_k: int = 60
 
     # --- Ingestion ---------------------------------------------------------------
     worker_enabled: bool = True  # run the ingestion worker inside the API process
