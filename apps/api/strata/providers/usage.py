@@ -20,7 +20,7 @@ from strata.providers.types import Usage
 
 logger = logging.getLogger("strata.usage")
 
-CallKind = Literal["completion", "structured", "embedding"]
+CallKind = Literal["completion", "stream", "structured", "embedding"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,19 +50,21 @@ class UsageLedger:
         return sum(c.cost_usd for c in self.calls)
 
 
-_ledger: ContextVar[UsageLedger | None] = ContextVar("strata_usage_ledger", default=None)
+# A stack, so scopes nest: a request-level ledger and a per-agent-node ledger
+# both see the same call.
+_ledgers: ContextVar[tuple[UsageLedger, ...]] = ContextVar("strata_usage_ledgers", default=())
 _label: ContextVar[str | None] = ContextVar("strata_usage_label", default=None)
 
 
 @contextmanager
 def usage_scope() -> Iterator[UsageLedger]:
-    """Collect every model call made inside the block."""
+    """Collect every model call made inside the block (including nested scopes)."""
     ledger = UsageLedger()
-    token = _ledger.set(ledger)
+    token = _ledgers.set((*_ledgers.get(), ledger))
     try:
         yield ledger
     finally:
-        _ledger.reset(token)
+        _ledgers.reset(token)
 
 
 @contextmanager
@@ -98,7 +100,6 @@ def record_call(
         latency_ms,
         record.label,
     )
-    ledger = _ledger.get()
-    if ledger is not None:
+    for ledger in _ledgers.get():
         ledger.calls.append(record)
     return record

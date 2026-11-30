@@ -133,3 +133,51 @@ Both first-stage searches score the query and each chunk *independently* (a bi-e
 ### Near-duplicate removal
 
 Overlapping fixed-size chunks, or the same paragraph in two near-identical circulars, can fill the context window with one fact. After ranking, any chunk whose word-bigram Jaccard similarity with a *better-ranked* chunk is ≥ 0.7 is dropped. A one-word edit to a short paragraph scores about 0.8; adjacent fixed-size chunks (sharing only the overlap) score far lower.
+
+## Phase 4: the agent
+
+### An explicit graph, not one big prompt
+
+The agent is a LangGraph `StateGraph` (`strata/agent/graph.py`) with one node per responsibility: router → (planner) → retriever → select → generator → critic → finalize / refine / abstain. A single "answer with these documents" prompt is simpler, but you can't see, test or measure its steps. With a graph:
+
+- **Every decision is data.** The router, planner and critic return Pydantic models (`RouteDecision`, `Plan`, `Critique`) through `LLMProvider.structured`, and edges branch on those fields, never on regex-parsing prose.
+- **Each node is observable.** A decorator emits `node_start` / `node_end` with duration, tokens, cost and an output summary, which drives the UI's live timeline and (in phase 7) the stored traces.
+- **Each path is testable.** The tests drive the graph with a stub retriever and a scripted LLM, and assert the exact node sequence for lookup, complex, small-talk, refine and abstain paths.
+
+### Router and planner
+
+The router does two jobs in one cheap call: it classifies the turn (`small_talk` / `lookup` / `complex`) and rewrites it as a standalone question using the conversation summary. "What about Article 14?" becomes "What does Article 14 say?", which is what retrieval needs. Small talk skips retrieval entirely. Only complex questions pay for a planner call, which splits them into 2–4 sub-queries that are retrieved concurrently.
+
+The `select` node then **round-robins** over the per-query rankings: each sub-query's best chunk goes in before any sub-query gets its second. With a plain global top-k, "compare Article 14 and Article 21" can end up with five chunks about one article and none about the other.
+
+### Citations
+
+The generator sees passages numbered `[1]..[n]` and must cite every factual sentence. Citation numbers are mapped back to chunk ids in code, and out-of-range numbers are ignored. The answer carries a `Citation` list (chunk id, document, heading path, page, snippet), so the UI can highlight the exact source chunk when you hover over `[2]`.
+
+### Why a critic loop
+
+Retrieval-augmented models still hallucinate: they blend in prior knowledge, over-generalise a passage, or cite a passage that doesn't say what they claim. The critic is an LLM-as-judge that splits the answer into claims and checks each one against its cited passages. The graph then:
+
+1. **accepts** the answer if at least `CRITIC_THRESHOLD` (0.8) of its claims are supported *and* it cites at least one passage (an uncited answer can't be traced, so it never counts as grounded);
+2. otherwise, if the critic thinks the information exists but wasn't retrieved, **retrieves once more** with its `refined_query` and regenerates (adding context instead of replacing it);
+3. otherwise **abstains**: "I don't know based on these documents."
+
+Abstaining is a feature: for legal and regulatory questions, a confident wrong answer costs far more than an honest "not in these documents". The loop is capped at one refinement because each round adds two LLM calls of latency, and in practice a second refinement rarely finds what the first missed. Phase 6 measures faithfulness with and without the critic.
+
+*Trade-off:* the critic roughly doubles LLM cost per answer. Its own judgement can be wrong too, so the threshold is configurable and the eval harness uses a separate judge prompt.
+
+### Streaming before the verdict
+
+The generator streams tokens to the UI immediately, and the critic runs afterwards. That makes the draft visible within a second instead of after the whole pipeline. If the critic rejects the draft, the stream sends `draft_discarded` and the UI replaces it, either with the regenerated answer or with the abstention. Each answer is badged with its groundedness score, so users can see how much to trust it.
+
+### Memory: a rolling summary
+
+Conversation memory is a short LLM-written summary per conversation (`conversations` table), not the full transcript. The router's prompt stays small and its cost flat however long the chat runs. The summary is updated *after* the final answer is sent, so the user never waits for it. A conversation id that belongs to another user or collection silently starts a new conversation, so memory can't leak.
+
+### Provider streaming
+
+`LLMProvider.stream()` was added across Gemini, OpenAI, Groq and Anthropic. Transient errors are retried only *before* the first token: after that, a retry would show the user duplicated text. For the same reason, the fallback provider takes over only if the primary fails before streaming anything.
+
+### Offline mode
+
+With `LLM_PROVIDER=fake`, a rule-based "offline brain" (`strata/agent/offline.py`) answers each prompt: greetings are small talk, "X and Y" questions are complex, answers are extracted sentences with citations, and the critic checks word overlap. The whole product, streaming timeline included, runs with no API key. It is never used for reported numbers.
