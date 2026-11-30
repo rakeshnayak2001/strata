@@ -10,6 +10,7 @@ import pytest
 os.environ.setdefault("ENV", "test")
 os.environ["LLM_PROVIDER"] = "fake"
 os.environ["EMBEDDING_PROVIDER"] = "fake"
+os.environ["RERANKER"] = "none"
 os.environ.setdefault(
     "DATABASE_URL", "postgresql+asyncpg://postgres:postgres@localhost:5432/strata"
 )
