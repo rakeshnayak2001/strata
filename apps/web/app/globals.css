@@ -1,0 +1,21 @@
+@import "tailwindcss";
+
+/* Design tokens: off-black ground, paper-white text, one warm accent. */
+@theme {
+  --color-ink: #0b0a09;
+  --color-ink-soft: #151311;
+  --color-line: #2a2622;
+  --color-paper: #ede8df;
+  --color-muted: #8f877c;
+  --color-amber: #e0a85a;
+  --color-amber-deep: #b97f34;
+
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-instrument-serif), ui-serif, Georgia, serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
+}
+
+::selection {
+  background: var(--color-amber);
+  color: var(--color-ink);
+}
