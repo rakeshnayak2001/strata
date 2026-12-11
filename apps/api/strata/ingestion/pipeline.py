@@ -20,6 +20,7 @@ from pydantic import TypeAdapter
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from strata.cache.semantic import invalidate_collection
 from strata.db.models import Chunk as ChunkRow
 from strata.db.models import Collection, Document, Job
 from strata.ingestion import jobs
@@ -166,6 +167,8 @@ async def run_ingestion(
         for chunk, vector in zip(chunks, vectors, strict=True)
     )
     document.status = "indexed"
+    # The collection's content changed, so cached answers may be stale.
+    await invalidate_collection(session, collection.id)
     document.error = None
     document.chunk_count = len(chunks)
     indexed: dict[str, Any] = {"chunks": len(chunks), "tokens": sum(c.token_count for c in chunks)}

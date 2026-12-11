@@ -71,6 +71,8 @@ class AgentState(TypedDict, total=False):
     result_lists: list[list[RetrievedChunk]]
     context: list[RetrievedChunk]
     degraded: list[str]
+    # per (sub-)query stage timings from the retriever: embed, vector, bm25, fuse, rerank
+    retrieval_timings: list[dict[str, Any]]
     attempts: int
     # generation / critique
     answer: str
@@ -109,7 +111,8 @@ def _summarise(update: dict[str, Any]) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for key, value in update.items():
         if key in ("route", "standalone_question", "sub_queries", "pending_queries", "status",
-                   "groundedness", "grounded", "attempts", "degraded"):  # fmt: skip
+                   "groundedness", "grounded", "attempts", "degraded",
+                   "retrieval_timings"):  # fmt: skip
             out[key] = value
         elif key == "context":
             out["context"] = [
@@ -224,10 +227,15 @@ class RAGAgent:
             )
         )
         degraded = sorted({*state.get("degraded", []), *(d for r in results for d in r.degraded)})
+        timings = [
+            {"query": r.query, "mode": r.mode, "hits": len(r.chunks), **r.timings_ms}
+            for r in results
+        ]
         return {
             "result_lists": [*state.get("result_lists", []), *[r.chunks for r in results]],
             "attempts": state.get("attempts", 0) + 1,
             "degraded": degraded,
+            "retrieval_timings": timings,
         }
 
     async def select(self, state: AgentState) -> dict[str, Any]:

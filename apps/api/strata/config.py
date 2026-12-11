@@ -73,6 +73,26 @@ class Settings(BaseSettings):
     # Extra retrieve-and-regenerate rounds the critic may trigger.
     agent_max_refinements: int = 1
 
+    # --- Semantic cache ------------------------------------------------------------
+    semantic_cache_enabled: bool = True
+    # Cosine similarity a new question needs to reuse a cached answer. Calibrated
+    # by `python -m strata.evals benchmark` (see evals/reports/benchmark.md).
+    semantic_cache_threshold: float = Field(0.88, gt=0, le=1)
+    # Also require the same numbers, ids and proper nouns in both questions.
+    semantic_cache_key_term_guard: bool = True
+
+    # --- Rate limits (per minute; 0 disables) ------------------------------------------
+    # Keyed by API key / user for authenticated callers, by client IP otherwise.
+    rate_limit_ask_per_min: int = 10
+    rate_limit_search_per_min: int = 60
+    rate_limit_ingest_per_min: int = 10
+    # Honour X-Forwarded-For (only behind a proxy you trust, e.g. Render, Fly, Vercel).
+    trust_proxy_headers: bool = False
+
+    # --- Observability -----------------------------------------------------------------
+    # Store a trace (every agent node, model call and retrieved chunk) per request.
+    traces_enabled: bool = True
+
     # --- Ingestion ---------------------------------------------------------------
     worker_enabled: bool = True  # run the ingestion worker inside the API process
     worker_concurrency: int = 2

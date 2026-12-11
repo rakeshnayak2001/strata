@@ -5,6 +5,8 @@
 
 mode="vector" / "bm25"  one first-stage search only
 mode="hybrid"           both, fused with RRF
+mode="vector_rerank"    vector search, then the cross-encoder (an ablation: what
+                        does BM25 add once there is a reranker?)
 mode="hybrid_rerank"    hybrid, then a cross-encoder over the fused candidates
 
 The two searches run concurrently on separate connections (one asyncpg
@@ -100,7 +102,7 @@ class Retriever:
                 )
 
         started = time.perf_counter()
-        if mode == "vector":
+        if mode in ("vector", "vector_rerank"):
             candidates = await run_vector()
         elif mode == "bm25":
             candidates = await run_bm25()
@@ -108,7 +110,7 @@ class Retriever:
             vector_hits, bm25_hits = await asyncio.gather(run_vector(), run_bm25())
             candidates = timed_fuse(self.rrf_k, vector_hits, bm25_hits, timings)
 
-        if mode == "hybrid_rerank" and candidates:
+        if mode in ("hybrid_rerank", "vector_rerank") and candidates:
             try:
                 candidates = await timed("rerank", lambda: self._rerank(query, candidates))
             except ProviderError:

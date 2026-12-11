@@ -26,6 +26,7 @@ from strata.agent.schemas import AgentAnswer
 from strata.agent.service import AgentService, get_agent_service
 from strata.api.auth import Principal, get_principal
 from strata.api.deps import readable_collection
+from strata.api.ratelimit import rate_limit
 from strata.api.schemas import AskRequest
 from strata.db.models import Collection
 from strata.providers.types import ProviderError
@@ -43,7 +44,11 @@ def _error_message(exc: Exception) -> str:
     return "Something went wrong while answering. Please retry."
 
 
-@router.post("/collections/{collection_id}/ask", response_model=AgentAnswer)
+@router.post(
+    "/collections/{collection_id}/ask",
+    response_model=AgentAnswer,
+    dependencies=[Depends(rate_limit("ask"))],
+)
 async def ask(
     body: AskRequest,
     collection: Collection = Depends(readable_collection),
