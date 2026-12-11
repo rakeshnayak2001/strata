@@ -1,0 +1,463 @@
+{
+  "name": "constitution",
+  "description": "Hand-curated golden set for the Constitution of India demo corpus. Every expected source was checked against data/demo/constitution. Types: paraphrase (no article number in the question), keyword (names the article), multi (needs two articles), unanswerable (the answer is not in the corpus; the agent should abstain).",
+  "corpus": "data/demo/constitution",
+  "cases": [
+    {
+      "id": "pres-qualify",
+      "type": "paraphrase",
+      "question": "What are the qualifications for being elected President of India?",
+      "expected_sources": [
+        "Article 58"
+      ],
+      "expected_answer": "A citizen of India who has completed 35 years of age, is qualified for election as a member of the House of the People, and holds no office of profit."
+    },
+    {
+      "id": "pres-term",
+      "type": "paraphrase",
+      "question": "How long is the President's term of office?",
+      "expected_sources": [
+        "Article 56"
+      ],
+      "expected_answer": "Five years from the date he enters upon his office."
+    },
+    {
+      "id": "vp-election",
+      "type": "paraphrase",
+      "question": "Who elects the Vice-President?",
+      "expected_sources": [
+        "Article 66"
+      ],
+      "expected_answer": "An electoral college of the members of both Houses of Parliament, by proportional representation with the single transferable vote and secret ballot."
+    },
+    {
+      "id": "double-jeopardy",
+      "type": "paraphrase",
+      "question": "Can a person be prosecuted and punished twice for the same offence?",
+      "expected_sources": [
+        "Article 20"
+      ],
+      "expected_answer": "No. No person shall be prosecuted and punished for the same offence more than once."
+    },
+    {
+      "id": "self-incrimination",
+      "type": "paraphrase",
+      "question": "Can an accused person be forced to testify against himself?",
+      "expected_sources": [
+        "Article 20"
+      ],
+      "expected_answer": "No. No person accused of an offence shall be compelled to be a witness against himself."
+    },
+    {
+      "id": "arrest-24h",
+      "type": "paraphrase",
+      "question": "Within how many hours must an arrested person be produced before a magistrate?",
+      "expected_sources": [
+        "Article 22"
+      ],
+      "expected_answer": "Within 24 hours of arrest, excluding the time needed for the journey."
+    },
+    {
+      "id": "untouchability",
+      "type": "paraphrase",
+      "question": "Is untouchability legal in India?",
+      "expected_sources": [
+        "Article 17"
+      ],
+      "expected_answer": "No. Untouchability is abolished and its practice in any form is forbidden and punishable by law."
+    },
+    {
+      "id": "child-labour",
+      "type": "paraphrase",
+      "question": "Can children work in factories or mines?",
+      "expected_sources": [
+        "Article 24"
+      ],
+      "expected_answer": "No child below the age of fourteen may be employed in a factory, mine or other hazardous employment."
+    },
+    {
+      "id": "education-age",
+      "type": "paraphrase",
+      "question": "For which age group must the State provide free and compulsory education?",
+      "expected_sources": [
+        "Article 21A"
+      ],
+      "expected_answer": "Children aged six to fourteen years."
+    },
+    {
+      "id": "art32",
+      "type": "keyword",
+      "question": "What right does Article 32 give citizens?",
+      "expected_sources": [
+        "Article 32"
+      ],
+      "expected_answer": "The right to move the Supreme Court by appropriate proceedings to enforce the fundamental rights."
+    },
+    {
+      "id": "art19",
+      "type": "keyword",
+      "question": "What freedoms are guaranteed under Article 19?",
+      "expected_sources": [
+        "Article 19"
+      ],
+      "expected_answer": "Freedom of speech and expression, to assemble peaceably without arms, to form associations or unions, to move freely, to reside and settle anywhere in India, and to practise any profession or carry on any occupation, trade or business."
+    },
+    {
+      "id": "titles",
+      "type": "paraphrase",
+      "question": "Can the State confer titles on people?",
+      "expected_sources": [
+        "Article 18"
+      ],
+      "expected_answer": "No title may be conferred by the State, except military or academic distinctions."
+    },
+    {
+      "id": "legal-aid",
+      "type": "paraphrase",
+      "question": "Does the State have a duty to provide free legal aid?",
+      "expected_sources": [
+        "Article 39A"
+      ],
+      "expected_answer": "Yes. The State shall provide free legal aid so that no citizen is denied justice because of economic or other disabilities."
+    },
+    {
+      "id": "duty-environment",
+      "type": "paraphrase",
+      "question": "What duty do citizens have towards the natural environment?",
+      "expected_sources": [
+        "Article 51A"
+      ],
+      "expected_answer": "To protect and improve the natural environment, including forests, lakes, rivers and wildlife, and to have compassion for living creatures."
+    },
+    {
+      "id": "ucc",
+      "type": "paraphrase",
+      "question": "What does the Constitution say about a uniform civil code?",
+      "expected_sources": [
+        "Article 44"
+      ],
+      "expected_answer": "The State shall endeavour to secure a uniform civil code for citizens throughout the territory of India."
+    },
+    {
+      "id": "judiciary-separation",
+      "type": "paraphrase",
+      "question": "Should the judiciary be separate from the executive?",
+      "expected_sources": [
+        "Article 50"
+      ],
+      "expected_answer": "The State shall take steps to separate the judiciary from the executive in the public services of the State."
+    },
+    {
+      "id": "monuments",
+      "type": "paraphrase",
+      "question": "Who must protect monuments of national importance?",
+      "expected_sources": [
+        "Article 49"
+      ],
+      "expected_answer": "The State is obliged to protect every monument, place or object of artistic or historic interest declared to be of national importance."
+    },
+    {
+      "id": "session-gap",
+      "type": "paraphrase",
+      "question": "What is the maximum gap allowed between two sessions of Parliament?",
+      "expected_sources": [
+        "Article 85"
+      ],
+      "expected_answer": "Six months must not intervene between the last sitting of one session and the first sitting of the next."
+    },
+    {
+      "id": "lok-sabha-term",
+      "type": "paraphrase",
+      "question": "How long does the House of the People last?",
+      "expected_sources": [
+        "Article 83"
+      ],
+      "expected_answer": "Five years from the date of its first meeting, unless sooner dissolved; it can be extended by law during an emergency."
+    },
+    {
+      "id": "rajya-sabha-size",
+      "type": "paraphrase",
+      "question": "How many members make up the Council of States?",
+      "expected_sources": [
+        "Article 80"
+      ],
+      "expected_answer": "Twelve members nominated by the President and not more than 238 representatives of the States and Union territories."
+    },
+    {
+      "id": "rs-min-age",
+      "type": "paraphrase",
+      "question": "What is the minimum age to sit in the Council of States?",
+      "expected_sources": [
+        "Article 84"
+      ],
+      "expected_answer": "Not less than thirty years of age."
+    },
+    {
+      "id": "money-bill",
+      "type": "paraphrase",
+      "question": "What makes a Bill a Money Bill?",
+      "expected_sources": [
+        "Article 110"
+      ],
+      "expected_answer": "A Bill containing only provisions dealing with matters such as taxes, borrowing by the Government, the Consolidated or Contingency Fund of India, and appropriation of money out of the Consolidated Fund."
+    },
+    {
+      "id": "ordinance",
+      "type": "paraphrase",
+      "question": "Can the President make laws when Parliament is not in session?",
+      "expected_sources": [
+        "Article 123"
+      ],
+      "expected_answer": "Yes. When both Houses are not in session and immediate action is needed, the President may promulgate Ordinances, which have the force of an Act of Parliament."
+    },
+    {
+      "id": "sc-appointment",
+      "type": "paraphrase",
+      "question": "Who appoints judges of the Supreme Court?",
+      "expected_sources": [
+        "Article 124"
+      ],
+      "expected_answer": "The President, by warrant under his hand and seal."
+    },
+    {
+      "id": "sc-retirement",
+      "type": "paraphrase",
+      "question": "At what age do Supreme Court judges retire?",
+      "expected_sources": [
+        "Article 124"
+      ],
+      "expected_answer": "At the age of sixty-five years."
+    },
+    {
+      "id": "hc-retirement",
+      "type": "paraphrase",
+      "question": "What is the retirement age of a High Court judge?",
+      "expected_sources": [
+        "Article 217"
+      ],
+      "expected_answer": "Sixty-two years."
+    },
+    {
+      "id": "governor-appointment",
+      "type": "paraphrase",
+      "question": "Who appoints the Governor of a State?",
+      "expected_sources": [
+        "Article 155"
+      ],
+      "expected_answer": "The President, by warrant under his hand and seal."
+    },
+    {
+      "id": "president-pardon",
+      "type": "paraphrase",
+      "question": "Can the President pardon a person convicted of an offence?",
+      "expected_sources": [
+        "Article 72"
+      ],
+      "expected_answer": "Yes. The President can grant pardons, reprieves, respites or remissions of punishment, or suspend, remit or commute sentences, including death sentences."
+    },
+    {
+      "id": "governor-pardon",
+      "type": "paraphrase",
+      "question": "Does a Governor have the power to grant pardons?",
+      "expected_sources": [
+        "Article 161"
+      ],
+      "expected_answer": "Yes, for offences against laws relating to matters to which the State's executive power extends."
+    },
+    {
+      "id": "cag",
+      "type": "paraphrase",
+      "question": "Who appoints the Comptroller and Auditor-General?",
+      "expected_sources": [
+        "Article 148"
+      ],
+      "expected_answer": "The President, by warrant under his hand and seal."
+    },
+    {
+      "id": "finance-commission",
+      "type": "paraphrase",
+      "question": "How often must a Finance Commission be constituted?",
+      "expected_sources": [
+        "Article 280"
+      ],
+      "expected_answer": "At the expiration of every fifth year, or earlier if the President considers it necessary."
+    },
+    {
+      "id": "election-commission",
+      "type": "paraphrase",
+      "question": "Which body controls the conduct of elections to Parliament and state legislatures?",
+      "expected_sources": [
+        "Article 324"
+      ],
+      "expected_answer": "The Election Commission."
+    },
+    {
+      "id": "voting-age",
+      "type": "paraphrase",
+      "question": "What is the minimum voting age for elections to the House of the People?",
+      "expected_sources": [
+        "Article 326"
+      ],
+      "expected_answer": "Eighteen years."
+    },
+    {
+      "id": "official-language",
+      "type": "paraphrase",
+      "question": "What is the official language of the Union?",
+      "expected_sources": [
+        "Article 343"
+      ],
+      "expected_answer": "Hindi in Devanagari script, with the international form of Indian numerals."
+    },
+    {
+      "id": "national-emergency",
+      "type": "paraphrase",
+      "question": "On what grounds can a national emergency be declared?",
+      "expected_sources": [
+        "Article 352"
+      ],
+      "expected_answer": "When the security of India or any part of it is threatened by war, external aggression or armed rebellion."
+    },
+    {
+      "id": "presidents-rule",
+      "type": "paraphrase",
+      "question": "What can the President do if a State's government cannot be carried on according to the Constitution?",
+      "expected_sources": [
+        "Article 356"
+      ],
+      "expected_answer": "Proclaim that the President assumes the State's government functions (President's rule), and declare that Parliament will exercise the State legislature's powers."
+    },
+    {
+      "id": "financial-emergency",
+      "type": "paraphrase",
+      "question": "When can a financial emergency be proclaimed?",
+      "expected_sources": [
+        "Article 360"
+      ],
+      "expected_answer": "When the financial stability or credit of India or any part of it is threatened."
+    },
+    {
+      "id": "amendment",
+      "type": "paraphrase",
+      "question": "How can the Constitution be amended?",
+      "expected_sources": [
+        "Article 368"
+      ],
+      "expected_answer": "Parliament can amend it by a Bill passed in each House by a majority of total membership and two-thirds of members present and voting; some provisions also need ratification by half the State legislatures."
+    },
+    {
+      "id": "property",
+      "type": "paraphrase",
+      "question": "Can the government take away someone's property?",
+      "expected_sources": [
+        "Article 300A"
+      ],
+      "expected_answer": "No person shall be deprived of property save by authority of law."
+    },
+    {
+      "id": "panchayat-term",
+      "type": "paraphrase",
+      "question": "How long does a Panchayat last?",
+      "expected_sources": [
+        "Article 243E"
+      ],
+      "expected_answer": "Five years from the date of its first meeting, unless sooner dissolved."
+    },
+    {
+      "id": "panchayat-women",
+      "type": "paraphrase",
+      "question": "How many Panchayat seats are reserved for women?",
+      "expected_sources": [
+        "Article 243D"
+      ],
+      "expected_answer": "Not less than one-third of the seats filled by direct election."
+    },
+    {
+      "id": "citizenship-commencement",
+      "type": "paraphrase",
+      "question": "Who became a citizen of India when the Constitution came into force?",
+      "expected_sources": [
+        "Article 5"
+      ],
+      "expected_answer": "Every person domiciled in India who was born in India, or either of whose parents was born in India, or who had been ordinarily resident in India for at least five years before commencement."
+    },
+    {
+      "id": "citizenship-law",
+      "type": "paraphrase",
+      "question": "Can Parliament make laws about citizenship?",
+      "expected_sources": [
+        "Article 11"
+      ],
+      "expected_answer": "Yes. Parliament may make any provision for the acquisition and termination of citizenship and all other matters relating to citizenship."
+    },
+    {
+      "id": "new-states",
+      "type": "paraphrase",
+      "question": "Who can create a new State or change State boundaries?",
+      "expected_sources": [
+        "Article 3"
+      ],
+      "expected_answer": "Parliament, by law."
+    },
+    {
+      "id": "bharat",
+      "type": "keyword",
+      "question": "What does Article 1 say about the name of the country?",
+      "expected_sources": [
+        "Article 1"
+      ],
+      "expected_answer": "India, that is Bharat, shall be a Union of States."
+    },
+    {
+      "id": "multi-retirement",
+      "type": "multi",
+      "question": "Compare the retirement ages of Supreme Court and High Court judges.",
+      "expected_sources": [
+        "Article 124",
+        "Article 217"
+      ],
+      "expected_answer": "Supreme Court judges retire at sixty-five; High Court judges at sixty-two."
+    },
+    {
+      "id": "multi-pardon",
+      "type": "multi",
+      "question": "How do the pardoning powers of the President and a Governor differ?",
+      "expected_sources": [
+        "Article 72",
+        "Article 161"
+      ],
+      "expected_answer": "The President can pardon court-martial sentences, Union-law offences and death sentences; a Governor's power covers offences against laws within the State's executive power."
+    },
+    {
+      "id": "multi-terms",
+      "type": "multi",
+      "question": "Compare the terms of the House of the People and a Panchayat.",
+      "expected_sources": [
+        "Article 83",
+        "Article 243E"
+      ],
+      "expected_answer": "Both last five years from their first meeting unless dissolved sooner."
+    },
+    {
+      "id": "oos-gst-rate",
+      "type": "unanswerable",
+      "question": "What is the GST rate on gold jewellery?",
+      "expected_sources": [],
+      "expected_answer": null
+    },
+    {
+      "id": "oos-election-winner",
+      "type": "unanswerable",
+      "question": "Who won the most recent Lok Sabha election?",
+      "expected_sources": [],
+      "expected_answer": null
+    },
+    {
+      "id": "oos-capital",
+      "type": "unanswerable",
+      "question": "What is the capital of Odisha?",
+      "expected_sources": [],
+      "expected_answer": null
+    }
+  ]
+}

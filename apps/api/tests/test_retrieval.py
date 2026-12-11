@@ -132,6 +132,15 @@ async def test_rerank_reorders_candidates(corpus: dict[str, Any]) -> None:
     assert "rerank" in result.timings_ms
 
 
+async def test_vector_rerank_skips_keyword_search(corpus: dict[str, Any]) -> None:
+    result = await retriever(KeywordReranker("customer")).search(
+        corpus["collection"], "banks", mode="vector_rerank", top_k=3
+    )
+    assert result.chunks[0].signals["rerank_rank"] == 1
+    assert "rerank" in result.timings_ms and "bm25" not in result.timings_ms
+    assert all("bm25_rank" not in c.signals for c in result.chunks)
+
+
 async def test_reranker_failure_degrades_gracefully(corpus: dict[str, Any]) -> None:
     result = await retriever(BrokenReranker()).search(
         corpus["collection"], "repo rate", mode="hybrid_rerank"

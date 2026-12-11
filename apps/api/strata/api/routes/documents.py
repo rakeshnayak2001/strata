@@ -15,7 +15,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from strata.api.auth import Principal, require_writer
 from strata.api.deps import get_worker, owned_collection, readable_collection
+from strata.api.ratelimit import rate_limit
 from strata.api.schemas import DocumentOut, IngestAccepted, UrlIngest, clean_tags
+from strata.cache.semantic import invalidate_collection
 from strata.config import Settings, get_settings
 from strata.db.models import Collection, Document
 from strata.db.session import get_session
@@ -51,6 +53,7 @@ async def _accept(
     "/collections/{collection_id}/documents",
     response_model=IngestAccepted,
     status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(rate_limit("ingest"))],
 )
 async def upload_document(
     file: UploadFile = File(...),
@@ -103,6 +106,7 @@ async def upload_document(
     "/collections/{collection_id}/documents/url",
     response_model=IngestAccepted,
     status_code=status.HTTP_202_ACCEPTED,
+    dependencies=[Depends(rate_limit("ingest"))],
 )
 async def ingest_url(
     body: UrlIngest,
@@ -132,7 +136,8 @@ async def list_documents(
     rows = await session.scalars(
         select(Document)
         .where(Document.collection_id == collection.id)
-        .order_by(Document.created_at.desc())
+        # Newest first; files uploaded together keep their filename order.
+        .order_by(Document.created_at.desc(), Document.source_uri)
     )
     return list(rows)
 
@@ -147,5 +152,6 @@ async def delete_document(
     if document is None or document.user_id != principal.user_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "document not found")
     await session.delete(document)  # chunks and jobs cascade
+    await invalidate_collection(session, document.collection_id)  # answers may cite it
     await session.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

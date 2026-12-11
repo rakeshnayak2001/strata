@@ -14,13 +14,26 @@ from sqlalchemy.ext.asyncio import (
 from strata.config import get_settings
 
 
+def uses_transaction_pooler(url: str) -> bool:
+    """Supabase's transaction-mode pooler (Supavisor, port 6543) can't keep
+    prepared statements or LISTEN across transactions."""
+    return ":6543/" in url
+
+
 @lru_cache
 def get_engine() -> AsyncEngine:
+    url = get_settings().database_url
+    connect_args: dict[str, object] = {}
+    if uses_transaction_pooler(url):
+        # asyncpg caches prepared statements per connection; through a
+        # transaction pooler the next statement may land on another backend.
+        connect_args["statement_cache_size"] = 0
     return create_async_engine(
-        get_settings().database_url,
+        url,
         pool_size=5,
         max_overflow=5,
         pool_pre_ping=True,
+        connect_args=connect_args,
     )
 
 
