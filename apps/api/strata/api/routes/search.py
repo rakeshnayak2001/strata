@@ -9,6 +9,7 @@ from dataclasses import asdict
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from strata.api.deps import readable_collection
+from strata.api.ratelimit import rate_limit
 from strata.api.schemas import SearchHit, SearchRequest, SearchResponse
 from strata.db.models import Collection
 from strata.providers.types import ProviderError
@@ -17,7 +18,11 @@ from strata.retrieval.retriever import EmbeddingMismatchError, Retriever, get_re
 router = APIRouter(tags=["search"])
 
 
-@router.post("/collections/{collection_id}/search", response_model=SearchResponse)
+@router.post(
+    "/collections/{collection_id}/search",
+    response_model=SearchResponse,
+    dependencies=[Depends(rate_limit("search"))],
+)
 async def search(
     body: SearchRequest,
     collection: Collection = Depends(readable_collection),

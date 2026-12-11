@@ -29,6 +29,7 @@ dependencies = [
     "pyjwt>=2.15.1",
     "langgraph>=1.2.24",
     "mcp>=2.3.0",
+    "numpy>=1.26",
 ]
 
 [project.optional-dependencies]

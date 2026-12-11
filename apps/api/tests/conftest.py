@@ -11,6 +11,12 @@ os.environ.setdefault("ENV", "test")
 os.environ["LLM_PROVIDER"] = "fake"
 os.environ["EMBEDDING_PROVIDER"] = "fake"
 os.environ["RERANKER"] = "none"
+# Rate limits are tested on their own; everywhere else they would only add flakiness.
+os.environ["RATE_LIMIT_ASK_PER_MIN"] = "0"
+os.environ["RATE_LIMIT_SEARCH_PER_MIN"] = "0"
+os.environ["RATE_LIMIT_INGEST_PER_MIN"] = "0"
+# Off unless a test enables it, so asking the same question twice runs the agent twice.
+os.environ["SEMANTIC_CACHE_ENABLED"] = "false"
 os.environ.setdefault(
     "DATABASE_URL", "postgresql+asyncpg://postgres:postgres@localhost:5432/strata"
 )

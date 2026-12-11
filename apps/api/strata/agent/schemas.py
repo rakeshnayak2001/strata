@@ -80,6 +80,10 @@ class AgentAnswer(BaseModel):
     output_tokens: int = 0
     cost_usd: float = 0.0
     degraded: list[str] = Field(default_factory=list)
+    # Served from the semantic cache: the question it matched, no LLM calls made.
+    cache_hit: bool = False
+    cached_question: str | None = None
+    trace_id: uuid.UUID | None = None
 
 
 ABSTAIN_ANSWER = "I don't know based on these documents."

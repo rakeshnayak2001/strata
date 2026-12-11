@@ -12,7 +12,18 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from strata import __version__
 from strata.agent.service import get_agent_service
-from strata.api.routes import api_keys, ask, collections, documents, health, jobs, search
+from strata.api.routes import (
+    api_keys,
+    ask,
+    collections,
+    documents,
+    evals,
+    explore,
+    health,
+    jobs,
+    search,
+    traces,
+)
 from strata.config import get_settings
 from strata.db.session import get_engine, get_sessionmaker
 from strata.ingestion.events import JobEventHub
@@ -86,7 +97,8 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
-    for module in (health, collections, documents, jobs, search, ask, api_keys):
+    routers = (health, collections, documents, jobs, search, ask, explore, traces, evals, api_keys)
+    for module in routers:
         app.include_router(module.router)
     _mount_mcp(app)
     return app
