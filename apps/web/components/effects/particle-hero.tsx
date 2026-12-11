@@ -198,9 +198,9 @@ function Strata({ count, animate }: { count: number; animate: boolean }) {
       // Beside the headline on wide screens, behind it (dimmed by layout) on narrow ones.
       const aspect = size.width / size.height;
       const wide = aspect > 1.3;
-      group.current.position.x = wide ? Math.min(2.4, (aspect - 1) * 3.4) : 0;
+      group.current.position.x = wide ? Math.min(1.7, (aspect - 1) * 2.5) : 0;
       group.current.position.y = wide ? 0.55 : 0.9;
-      group.current.scale.setScalar(wide ? 0.82 : 1);
+      group.current.scale.setScalar(wide ? 0.78 : 1);
       group.current.rotation.y = animate
         ? Math.sin(state.clock.elapsedTime * 0.15) * 0.35 - 0.5
         : -0.5;
