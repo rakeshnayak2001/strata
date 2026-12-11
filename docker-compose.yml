@@ -21,7 +21,8 @@ services:
 
   api:
     build:
-      context: ./apps/api
+      context: .
+      dockerfile: apps/api/Dockerfile
       args:
         # Set to "" for a slim image without torch (no local reranker/embeddings).
         EXTRAS: ${API_EXTRAS---extra local}

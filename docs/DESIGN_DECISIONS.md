@@ -1,6 +1,6 @@
 # Design decisions
 
-This file records why Strata is built the way it is. Each phase adds to it; the full version (hybrid search, RRF, the critic loop, chunking trade-offs, cost/latency) is completed in phase 10.
+This file records why Strata is built the way it is, phase by phase: the choices, the alternatives, and the trade-offs. The measured numbers behind several decisions are in [`evals/reports/benchmark.md`](../evals/reports/benchmark.md). [`INTERVIEW_NOTES.md`](INTERVIEW_NOTES.md) condenses it into questions and answers.
 
 ## Phase 1: foundations
 
@@ -111,6 +111,8 @@ Dense vectors and keyword search fail in opposite ways:
 
 Legal and regulatory text is full of both kinds of question, so Strata runs both searches and fuses them. Each search is a mode of its own (`vector`, `bm25`, `hybrid`, `hybrid_rerank`), so phase 6's benchmark measures what each layer adds instead of asserting it.
 
+**What the benchmark showed.** Phase 6 measured this instead of assuming it (`evals/reports/benchmark.md`). On the golden set, which is mostly paraphrased questions by design, Postgres keyword search was weak (MRR 0.39 with recursive chunking), and plain RRF hybrid scored *below* vector-only (0.711 vs 0.921): RRF gave the weak ranker an equal vote. With a reranker on top, vector + rerank and hybrid + rerank tied (MRR 0.938), and the hybrid version was slower because the reranker scores more candidates. Hybrid stays the default because real users also type exact tokens (article and circular numbers, acronyms) that the golden set under-represents, but that's now a stated bet with a measured cost, and `vector_rerank` is one setting away. Next step: add exact-token questions to the golden set and let the numbers decide.
+
 ### Why Reciprocal Rank Fusion
 
 Cosine similarity (0–1) and `ts_rank_cd` (unbounded, corpus-dependent) aren't on the same scale, so a weighted sum of raw scores needs per-corpus normalisation and tuning that silently breaks when the corpus changes. RRF uses only ranks: `score(d) = Σ 1 / (k + rank_i(d))`. It needs no tuning, it's robust, and a document that both searches rank highly beats one that only one of them loves. `k = 60` (from the original paper) flattens the advantage of the very top ranks; a small `k` makes fusion behave like "take each list's #1" (there's a test showing the difference).
@@ -128,7 +130,7 @@ Document, tag and date filters are `WHERE` clauses in both first-stage queries. 
 
 ### Reranking
 
-Both first-stage searches score the query and each chunk *independently* (a bi-encoder, so chunk vectors can be precomputed and indexed). A cross-encoder (`BAAI/bge-reranker-base`) reads the query and a passage *together*, which is far more accurate and far too slow for a whole corpus, but fine for 30 candidates: about 0.6s on a laptop CPU, measured. The reranker is an interface with local, Cohere, Jina and no-op implementations. If it fails, the request still succeeds with the fused order, and the result is marked `degraded: ["rerank"]` so traces and evals can see it happened. The model loads in the background at startup, because the first load takes about 20s.
+Both first-stage searches score the query and each chunk *independently* (a bi-encoder, so chunk vectors can be precomputed and indexed). A cross-encoder reads the query and a passage *together*, which is far more accurate and far too slow for a whole corpus, but affordable for 30 candidates. Which cross-encoder was decided by measurement in phase 6 (see "Choosing the reranker by measurement"). The reranker is an interface with local, Cohere, Jina and no-op implementations. If it fails, the request still succeeds with the fused order, and the result is marked `degraded: ["rerank"]` so traces and evals can see it happened. The model loads in the background at startup, because the first load takes about 20s.
 
 ### Near-duplicate removal
 
@@ -191,3 +193,78 @@ See [`docs/MCP.md`](MCP.md) for the tools, client configs and verification steps
 - **Stateless Streamable HTTP.** No sessions in memory, so it scales horizontally behind any load balancer; credentials travel with every request.
 - **API keys, not OAuth (yet).** MCP's spec supports OAuth 2.1 for remote servers, which is what you'd want for third-party clients acting on a user's behalf. For a personal knowledge base, a revocable bearer key is much simpler to set up in Claude Desktop and Cursor, and the middleware already accepts Supabase JWTs, so moving to OAuth means adding a token verifier, not changing the tools.
 - **Errors the model can act on.** Expected failures (unknown collection, read-only collection, private URL, LLM outage) are raised as `ToolError`s with a readable message, such as "no collection 'x'; available: Rights, Demo", so the calling model can correct itself. Unexpected exceptions reach the client only as a generic error, so internals don't leak.
+
+## Phase 6: evaluation
+
+### A hand-checked golden set, written in human terms
+
+`evals/datasets/constitution.json` has 51 questions about the demo corpus: 42 paraphrases (no article number in the question, so keyword search can't cheat), 3 that name the article, 3 that need two articles, and 3 that the corpus can't answer (the agent should abstain). Every expected source was checked against the text (a test enforces it).
+
+Expected sources are written as a person would cite them ("Article 21"), not as chunk ids. Chunk ids change whenever chunking changes, and the benchmark compares three chunkers on the same questions. `SourceMatcher` decides whether a chunk counts as "Article 21" by heading path first, and falls back to text overlap (at least ten shared word 8-grams, or all of a short article's) for fixed-size chunks that start mid-way through the previous article. The fallback is what makes the fixed chunker's numbers fair instead of artificially low.
+
+The brief suggested generating the set with an LLM. `python -m strata.evals generate` does that for new corpora, but generated questions tend to copy the passage's wording, which flatters keyword search. For the committed set, quality mattered more than volume.
+
+### Metrics I wrote myself
+
+`strata/evals/metrics.py` implements hit@1, hit@k, recall@k, MRR and context precision (average precision over the top k, the same idea as RAGAS) in about 100 lines. A library would have been faster to adopt, but every number in the README has to be explainable in an interview, down to the line that computed it. Aggregates ignore unanswerable questions (retrieval metrics are undefined without a right answer), and report a per-type breakdown, because an average can hide a failing category.
+
+### Retrieval evals are free; generation evals need a judge
+
+Retrieval configs (`vector`, `bm25`, `hybrid`, `hybrid_rerank`) only need the embedder and reranker, so with the local models they cost nothing and are deterministic. That makes them the CI gate.
+
+The `agent` config runs the real `AgentService` (the same code path as the API and MCP) and an LLM judge grades faithfulness (are the answer's claims in the retrieved context?), answer relevance, and correctness against the reference. The judge's prompts are deliberately different from the agent's critic: grading the agent with the rubric that already filtered its answers would inflate faithfulness. The judge defaults to the same model family as the agent, which is lenient towards its own outputs, so `--judge-model` lets you grade with a different one. With the offline fake LLM, generation metrics are skipped rather than reported, because they would be meaningless.
+
+### Choosing the reranker by measurement
+
+The first reranker was `BAAI/bge-reranker-base` (278M parameters). On the golden set it is the most accurate configuration, but on a 2-vCPU container (the size of a free Hugging Face Space) it took about 15 seconds per query to score 30 candidates. A 22M-parameter `cross-encoder/ms-marco-MiniLM-L-6-v2` lost 0.01 MRR and ran about 7x faster (`evals/reports/reranker-*.md`). For a public demo on free CPUs, a 2-second answer beats a 15-second one that is 1% better, so MiniLM is the default and bge is one setting away (`RERANKER_MODEL`). On a GPU host, the decision flips.
+
+### The CI gate
+
+CI ingests the corpus with the local embedder and fails if `hybrid` retrieval drops below thresholds set a few points under the committed benchmark: tight enough to catch a broken tokenizer, chunker or query rewrite, loose enough not to flap. The reranker is left out of the gate to keep CI fast; it's covered by the benchmark. With a `GEMINI_API_KEY` secret, CI also grades real answers on a stratified 20-question subset (round-robin across question types, so it always includes multi-part and unanswerable questions).
+
+## Phase 7: cache, traces, rate limits
+
+### Semantic cache, calibrated for precision
+
+A semantic cache reuses an answer when a new question means the same thing as one already answered. The risk is a false hit: "What is the retirement age of Supreme Court judges?" and "... High Court judges?" have different answers. I labelled 40 pairs (`evals/datasets/cache_pairs.json`): 20 paraphrases that should hit, and 20 near-misses that differ in one detail (court, office, article number), and measured.
+
+The finding: embedding similarity alone can't do this job. With `bge-base-en-v1.5`, near-misses reached a cosine similarity of 0.941, while genuine paraphrases went as low as 0.700. The only threshold with zero false hits was 0.95, which caught *no* paraphrases, only verbatim repeats. So a hit also needs the same **key terms**: numbers, ids ("21A") and capitalised words ("Supreme", "Governor", "Vice-President"). That guard alone rejects 17 of the 20 near-misses, and with it a threshold of 0.88 serves 30% of paraphrases with zero false hits (table in `evals/reports/benchmark.md`). It's deliberately conservative: a lower-case "what is the minimum age to become president" won't match "... President of India?", which costs a cache miss, never a wrong answer.
+
+Other safety rules: only first turns are cached (a follow-up depends on the conversation), only grounded answers are stored (never abstentions or drafts), the key hashes everything that changes an answer (embedding model, chunking, retrieval mode, filters, LLM, prompt version), and a collection's entries are deleted whenever its documents change. The cache lives in Postgres with an HNSW index, so it needs no extra service.
+
+### Traces as data, not logs
+
+Every request stores one `traces` row: a flat list of spans (request → agent nodes → model calls and retrieval stages), each with a start offset, duration, tokens and cost, plus the ids of the chunks that went into the context. Flat spans with parent ids are trivial to store as JSONB and to draw as a waterfall, and the context chunk ids answer the first debugging question ("was the right passage even retrieved?"). The spans come from data the system already produced: the agent's `node_start`/`node_end` events, the usage ledger's model calls, and the retriever's stage timings. Tracing never fails a request; storage errors are logged.
+
+Why not only Langfuse or OpenTelemetry? They're the right tools at scale, and the span shape maps onto OTel directly. But storing traces next to the queries keeps the demo self-contained, lets the UI join a trace to its answer, and costs nothing.
+
+### Rate limits: token buckets in memory
+
+Anonymous visitors can trigger LLM calls, so `ask`, `search` and ingestion are limited per caller (API key or user when signed in, IP otherwise). A token bucket allows short bursts and caps the sustained rate without the double-spend at fixed-window boundaries. Buckets live in process memory: correct for one instance, and the docstring says what to change (Redis) for several. `X-Forwarded-For` is only trusted when `TRUST_PROXY_HEADERS` is set, because otherwise any caller could pick their own IP.
+
+### The explorer's projection: PCA, not UMAP
+
+The 3D view projects chunk embeddings with PCA. UMAP draws nicer clusters, but PCA is a fixed linear map: a new query lands exactly where it would have in the original fit (UMAP's transform is approximate), it's deterministic, and it needs only numpy. The UI shows how much variance the three axes keep, and the lines from a query to its hits come from the real search, so the picture never pretends distances in 3D are the retrieval truth.
+
+## Phases 8-9: the web app and its visual layer
+
+### A client-rendered app over a separate API
+
+The product pages are client components that talk to the FastAPI service directly. The API already streams over SSE, owns auth and rate limits, and also serves MCP clients, so a Next.js backend-for-frontend would only duplicate it. Streaming endpoints are read with `fetch` and a stream reader rather than `EventSource`, because `EventSource` can't send an `Authorization` header or a POST body.
+
+### Effects that explain something
+
+Each effect on the landing page illustrates a real part of the system: particles blown off a stack of pages (documents broken into chunks), the exploded pipeline (each stage named, in order), the blueprint lens (the architecture over the working product), the vector tunnel (the actual embeddings), jelly lists, and a letter portal into the app. Engineering rules:
+
+- **No React renders per frame.** The particle hero moves 45,000 points in a vertex shader; the CPU only updates a few uniforms. The exploded view and blueprint lens write CSS custom properties; ScrollTrigger and pointer events never touch React state in the hot path.
+- **Heavy code loads late.** three.js scenes are dynamically imported, client-only, after first paint.
+- **Reduced motion is a real mode.** With `prefers-reduced-motion`, the hero is static, the pipeline is shown already exploded with all labels, the portal becomes a plain section, and Lenis smooth scrolling is off.
+
+## What I'd do next
+
+- **Contextual retrieval at ingest:** prepend an LLM-written one-line summary of each chunk's place in its document before embedding (beyond the heading path Strata already adds).
+- **True BM25** via ParadeDB `pg_search`, which adds IDF weighting without a new service.
+- **OAuth 2.1 for remote MCP**, so third-party clients can act on a user's behalf without pasting keys.
+- **Pin the resolved IP** when fetching URLs, closing the DNS-rebinding gap in the SSRF checks.
+- **Redis-backed rate limits** and job events once there's more than one API instance.
+- **A larger, harder golden set** with adversarial and multilingual (Odia, Hindi) questions, and a judge from a different model family in CI.
