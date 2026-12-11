@@ -175,7 +175,7 @@ function NodeDetail({ run }: { run: NodeRun }) {
     );
   if (o.standalone_question && run.node === "router") lines.push(<>“{o.standalone_question}”</>);
   if (o.sub_queries && run.node === "planner") lines.push(...o.sub_queries.map((q) => <>→ {q}</>));
-  if (o.retrieved)
+  if (o.retrieved?.length)
     lines.push(
       <>
         {`${o.retrieved.reduce((a, b) => a + b, 0)} candidates for ${o.retrieved.length} ${
