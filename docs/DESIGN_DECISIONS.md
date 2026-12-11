@@ -111,7 +111,7 @@ Dense vectors and keyword search fail in opposite ways:
 
 Legal and regulatory text is full of both kinds of question, so Strata runs both searches and fuses them. Each search is a mode of its own (`vector`, `bm25`, `hybrid`, `hybrid_rerank`), so phase 6's benchmark measures what each layer adds instead of asserting it.
 
-**What the benchmark showed.** Phase 6 measured this instead of assuming it (`evals/reports/benchmark.md`). On the golden set, which is mostly paraphrased questions by design, Postgres keyword search was weak (MRR 0.39 with recursive chunking), and plain RRF hybrid scored *below* vector-only (0.711 vs 0.921): RRF gave the weak ranker an equal vote. With a reranker on top, vector + rerank and hybrid + rerank tied (MRR 0.938), and the hybrid version was slower because the reranker scores more candidates. Hybrid stays the default because real users also type exact tokens (article and circular numbers, acronyms) that the golden set under-represents, but that's now a stated bet with a measured cost, and `vector_rerank` is one setting away. Next step: add exact-token questions to the golden set and let the numbers decide.
+**What the benchmark showed.** Phase 6 measured this instead of assuming it (`evals/reports/benchmark.md`). On the golden set, which is mostly paraphrased questions by design, Postgres keyword search was weak (MRR 0.39 with recursive chunking), and plain RRF hybrid scored *below* vector-only (0.721 vs 0.921): RRF gave the weak ranker an equal vote. With a reranker on top, vector + rerank and hybrid + rerank tied (MRR 0.938), and the hybrid version was slower because the reranker scores more candidates. Hybrid stays the default because real users also type exact tokens (article and circular numbers, acronyms) that the golden set under-represents, but that's now a stated bet with a measured cost, and `vector_rerank` is one setting away. Next step: add exact-token questions to the golden set and let the numbers decide.
 
 ### Why Reciprocal Rank Fusion
 
@@ -220,7 +220,7 @@ The first reranker was `BAAI/bge-reranker-base` (278M parameters). On the golden
 
 ### The CI gate
 
-CI ingests the corpus with the local embedder and fails if `hybrid` retrieval drops below thresholds set a few points under the committed benchmark: tight enough to catch a broken tokenizer, chunker or query rewrite, loose enough not to flap. The reranker is left out of the gate to keep CI fast; it's covered by the benchmark. With a `GEMINI_API_KEY` secret, CI also grades real answers on a stratified 20-question subset (round-robin across question types, so it always includes multi-part and unanswerable questions).
+CI ingests the corpus with the local embedder and fails if `hybrid` retrieval drops below thresholds set a few points under the committed benchmark: tight enough to catch a broken tokenizer, chunker or query rewrite, loose enough not to flap. The slack is needed: HNSW is approximate and its graph depends on insertion order, so CI's freshly built index scored hybrid MRR 0.711 while the benchmark's older index scored 0.721 on identical code. The reranker is left out of the gate to keep CI fast; it's covered by the benchmark. With a `GEMINI_API_KEY` secret, CI also grades real answers on a stratified 20-question subset (round-robin across question types, so it always includes multi-part and unanswerable questions).
 
 ## Phase 7: cache, traces, rate limits
 
