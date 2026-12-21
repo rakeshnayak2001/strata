@@ -126,6 +126,13 @@ async def cmd_gate(args: argparse.Namespace) -> int:
 
 async def cmd_benchmark(args: argparse.Namespace) -> int:
     golden = load_dataset(args.dataset)
+    if (
+        not args.cache_only
+        and any(m.endswith("_rerank") for m in args.modes.split(","))
+        and not args.reranker_model
+        and get_settings().reranker == "none"
+    ):
+        raise ValueError("A reranking benchmark requires a real reranker")
     sessionmaker = get_sessionmaker()
     if args.cache_only:
         # Re-run only the cache study and splice it into the existing report.

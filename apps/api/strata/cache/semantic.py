@@ -57,13 +57,16 @@ def config_hash(
     mode: str,
     llm_model: str,
     filters: RetrievalFilters | None = None,
-    policy: tuple[float, str] | None = None,
+    policy: dict[str, object] | None = None,
+    user_id: uuid.UUID | None = None,
 ) -> str:
     key = {
+        "revision": collection.content_revision,
         "embedding_model": collection.embedding_model,
         "chunking": [collection.chunk_strategy, collection.chunk_params],
         "mode": mode,
         "policy": policy,
+        "principal": user_id,
         "llm": llm_model,
         "filters": filters.model_dump(mode="json") if filters and not filters.is_empty() else None,
         "prompts": PROMPT_VERSION,
@@ -136,8 +139,18 @@ class SemanticCache:
         query_text: str,
         vector: list[float],
         response: dict[str, Any],
+        *,
+        revision: int,
     ) -> None:
         async with self.sessionmaker() as session:
+            # A shared row lock serializes this short write with invalidation.
+            current = await session.scalar(
+                select(Collection.content_revision)
+                .where(Collection.id == collection_id)
+                .with_for_update(read=True)
+            )
+            if current != revision:
+                return
             session.add(
                 SemanticCacheEntry(
                     collection_id=collection_id,
@@ -181,6 +194,11 @@ class SemanticCache:
 
 async def invalidate_collection(session: AsyncSession, collection_id: uuid.UUID) -> None:
     """Drop cached answers for a collection whose documents changed (caller commits)."""
+    await session.execute(
+        update(Collection)
+        .where(Collection.id == collection_id)
+        .values(content_revision=Collection.content_revision + 1)
+    )
     await session.execute(
         delete(SemanticCacheEntry).where(SemanticCacheEntry.collection_id == collection_id)
     )

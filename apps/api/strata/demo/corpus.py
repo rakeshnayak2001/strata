@@ -10,6 +10,7 @@ API's background one.
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import logging
 import re
 import uuid
@@ -65,11 +66,15 @@ async def ensure_collection(
         select(Collection).where(Collection.user_id == user_id, Collection.slug == slug)
     )
     if existing is not None:
+        if existing.is_public != is_public:
+            raise ValueError(f"Refusing to change visibility of existing collection {name!r}")
         stale = (
             existing.embedding_model != embedding_model
             or existing.chunk_strategy != chunking.strategy
             or existing.chunk_params != params
         )
+        if is_public and stale and not recreate:
+            raise ValueError("Demo model changed. Use --recreate to explicitly rebuild it.")
         if not (stale or recreate):
             existing.is_public = is_public
             existing.description = description or existing.description
@@ -108,19 +113,41 @@ async def ingest_markdown_dir(
     if not files:
         raise FileNotFoundError(f"no .md files in {directory}")
 
+    pending: set[uuid.UUID] = set()
     queued = 0
     async with sessionmaker() as session:
-        indexed = set(
-            await session.scalars(
-                select(Document.source_uri).where(
-                    Document.collection_id == collection.id, Document.status == "indexed"
-                )
-            )
+        await session.execute(
+            select(Collection.id).where(Collection.id == collection.id).with_for_update()
         )
+        existing = {
+            d.source_uri: d
+            for d in await session.scalars(
+                select(Document).where(Document.collection_id == collection.id)
+            )
+        }
         for path in files:
-            if path.name in indexed:
-                continue
             data = await asyncio.to_thread(path.read_bytes)
+            digest = hashlib.sha256(data.replace(b"\r\n", b"\n")).hexdigest()
+            previous = existing.get(path.name)
+            if previous is not None:
+                if previous.status == "indexed":
+                    if previous.metadata_.get("source_sha256", digest) != digest:
+                        raise ValueError(
+                            f"{path.name} changed. Rebuild the collection before continuing."
+                        )
+                    continue
+                if previous.status != "failed":
+                    running = await session.scalar(
+                        select(Job.id).where(
+                            Job.document_id == previous.id, Job.status.in_(["queued", "running"])
+                        )
+                    )
+                    if running is None:
+                        raise RuntimeError(f"No active ingestion for {path.name}")
+                    pending.add(running)
+                    continue
+                await session.delete(previous)
+                await session.flush()
             document = Document(
                 collection_id=collection.id,
                 user_id=collection.user_id,
@@ -129,11 +156,11 @@ async def ingest_markdown_dir(
                 source_uri=path.name,
                 status="queued",
                 tags=tags or [],
-                metadata_={"filename": path.name, "bytes": len(data)},
+                metadata_={"source_sha256": digest, "filename": path.name, "bytes": len(data)},
             )
             session.add(document)
             await session.flush()
-            await jobs.enqueue(
+            job = await jobs.enqueue(
                 session,
                 user_id=collection.user_id,
                 kind="ingest_file",
@@ -141,15 +168,25 @@ async def ingest_markdown_dir(
                 document_id=document.id,
                 blob=data,
             )
+            pending.add(job.id)
             queued += 1
         await session.commit()
 
     worker = IngestionWorker(sessionmaker, embedder, concurrency=1, max_attempts=3)
-    done = 0
-    while await worker.run_once():
-        done += 1
-        if on_progress:
-            on_progress(f"{done}/{queued} documents processed")
+    total = len(pending)
+    while pending:
+        ran = await worker.run_once(job_ids=pending)
+        async with sessionmaker() as session:
+            pending = set(
+                await session.scalars(
+                    select(Job.id).where(Job.id.in_(pending), Job.status.in_(["queued", "running"]))
+                )
+            )
+        if on_progress and ran:
+            on_progress(f"{total - len(pending)}/{total} documents processed")
+        if pending and not ran:
+            # Another worker owns these rows, or the retry deadline is in the future.
+            await asyncio.sleep(1)
 
     async with sessionmaker() as session:
         documents = await session.scalar(
@@ -165,5 +202,9 @@ async def ingest_markdown_dir(
             .select_from(Job)
             .join(Document, Document.id == Job.document_id)
             .where(Document.collection_id == collection.id, Job.status == "failed")
+        )
+    if failed or documents != len(files) or not chunks:
+        raise RuntimeError(
+            f"Incomplete corpus: {documents} indexed of {len(files)}, {failed} failed"
         )
     return IngestStats(int(documents or 0), int(chunks or 0), queued, int(failed or 0))

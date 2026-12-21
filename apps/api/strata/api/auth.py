@@ -65,7 +65,9 @@ async def authenticate(authorization: str | None, settings: Settings) -> Princip
     """Resolve an Authorization header. Shared by the REST API and the MCP server."""
     scheme, _, token = (authorization or "").partition(" ")
     if not token or scheme.lower() != "bearer":
-        return Principal(settings.demo_user_id, anonymous=True)
+        # A guest must never inherit private data from the account that owns the seed.
+        guest = uuid.uuid4() if settings.env == "prod" else settings.demo_user_id
+        return Principal(guest, anonymous=True)
     if looks_like_key(token):
         async with get_sessionmaker()() as session:
             user_id = await resolve_key(session, token.strip())

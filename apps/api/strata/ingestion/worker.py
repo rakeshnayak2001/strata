@@ -83,10 +83,10 @@ class IngestionWorker:
                 with contextlib.suppress(TimeoutError):
                     await asyncio.wait_for(self._wake.wait(), POLL_INTERVAL_S)
 
-    async def run_once(self) -> bool:
+    async def run_once(self, *, job_ids: set[uuid.UUID] | None = None) -> bool:
         """Claim and run one job. Returns False if the queue was empty."""
         async with self.sessionmaker() as session:
-            job = await jobs.claim(session)
+            job = await jobs.claim(session, job_ids=job_ids)
             await session.commit()
             if job is None:
                 return False
