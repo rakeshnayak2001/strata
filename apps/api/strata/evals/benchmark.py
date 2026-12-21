@@ -305,6 +305,19 @@ def render_markdown(data: dict[str, Any]) -> str:
                 f"p50 {lookup_stats['p50_ms']:.1f} ms, p95 {lookup_stats['p95_ms']:.1f} ms, "
                 "including embedding the question.",
             ]
+    if "replay" in data:
+        lines += [
+            "",
+            "## Agent replay · same questions in each pass",
+            "",
+            "| Cache | Requests | Hit rate | p50 ms | p95 ms | USD/query |",
+            "|---|---|---|---|---|---|",
+        ]
+        for mode, row in data["replay"].items():
+            lines.append(
+                f"| {mode} | {row['requests']} | {row['hit_rate']:.1%} "
+                f"| {row['p50_ms']:.1f} | {row['p95_ms']:.1f} | {row['usd_per_query']:.6f} |"
+            )
     return "\n".join(lines) + "\n"
 
 
