@@ -191,3 +191,18 @@ See [`docs/MCP.md`](MCP.md) for the tools, client configs and verification steps
 - **Stateless Streamable HTTP.** No sessions in memory, so it scales horizontally behind any load balancer; credentials travel with every request.
 - **API keys, not OAuth (yet).** MCP's spec supports OAuth 2.1 for remote servers, which is what you'd want for third-party clients acting on a user's behalf. For a personal knowledge base, a revocable bearer key is much simpler to set up in Claude Desktop and Cursor, and the middleware already accepts Supabase JWTs, so moving to OAuth means adding a token verifier, not changing the tools.
 - **Errors the model can act on.** Expected failures (unknown collection, read-only collection, private URL, LLM outage) are raised as `ToolError`s with a readable message, such as "no collection 'x'; available: Rights, Demo", so the calling model can correct itself. Unexpected exceptions reach the client only as a generic error, so internals don't leak.
+
+## Phase 6 · Evaluation
+
+The editable Constitution set uses article labels because chunk IDs change with
+each ingestion. Heading matches work for recursive chunks. For fixed windows
+we also compare text shingles against the source article. Multi-source recall
+exposes partial answers that hit rate alone would accept.
+
+Retrieval configurations isolate ranking. The agent configuration judges the
+actual context and final answer with independent prompts. Abstentions are
+scored separately so an empty answer cannot pass as faithful. The gate fails
+if a required metric is absent. Query cost excludes judge calls, which
+have their own ledger delta. The CLI refuses hash embeddings and fake generation.
+Cache calibration compares paraphrases with near misses. Measuring saved
+latency also requires replay through the serving cache in phase 7.

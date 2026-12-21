@@ -7,7 +7,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-RetrievalMode = Literal["vector", "bm25", "hybrid", "hybrid_rerank"]
+RetrievalMode = Literal["vector", "bm25", "hybrid", "vector_rerank", "hybrid_rerank"]
 
 
 class RetrievalFilters(BaseModel):
