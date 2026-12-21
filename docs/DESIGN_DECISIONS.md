@@ -298,6 +298,22 @@ a shared row lock and checks its original revision before inserting. An old
 answer cannot refill a newly cleared cache. The lock lasts only for the write,
 so ingestion can proceed while a model is generating.
 
+### Explicit section references
+
+A full-corpus MCP test exposed a gap that small upload fixtures hid. The body
+of Article 21 describes personal liberty without repeating its number. Other
+articles mention the word “article” many times. Searching body text alone
+could therefore put an unrelated provision first.
+
+Migration 0006 derives a numbered reference from the final heading and indexes
+it with the collection ID. Keyword search includes exact heading matches even
+when the body contains none of the search terms. Hybrid search preserves them
+as a priority tier after fusion and reranking. The original scores remain
+available within each tier. The vector-only baseline is unchanged. Direct
+references can be ambiguous across documents, so use a document filter when
+several documents share the same numbering scheme. The offline extractor
+abstains on a missing numbered heading instead of citing a stray mention.
+
 ### Latency and cost
 
 On a cache miss, reuse the question vector when the router leaves the query

@@ -90,3 +90,33 @@ async def test_production_guest(client: AsyncClient, monkeypatch: pytest.MonkeyP
         assert (await client.post("/api-keys", json={"name": "Forbidden"})).status_code == 401
     finally:
         get_settings.cache_clear()
+
+
+async def test_article_lookup_on_full_demo(client: AsyncClient) -> None:
+    from strata.demo.__main__ import DEMO_DIR
+    from strata.retrieval.terms import numbered_references
+
+    assert numbered_references("Article 21A and section 1.2.") == {"article 21a", "section 1.2"}
+    embedder = get_embeddings()
+    sessions = get_sessionmaker()
+    async with sessions() as db:
+        collection = await ensure_collection(
+            db,
+            user_id=get_settings().demo_user_id,
+            name="Demo",
+            chunking=RecursiveConfig(),
+            embedding_model=embedder.model,
+            is_public=True,
+        )
+    await ingest_markdown_dir(sessions, collection, DEMO_DIR, embedder)
+    for article, phrase in [("21", "personal liberty"), ("21A", "education")]:
+        response = await client.post(
+            f"/collections/{collection.id}/ask",
+            json={"question": f"What does Article {article} protect?", "stream": False},
+        )
+        assert response.status_code == 200
+        answer = response.json()
+        assert phrase in answer["answer"].lower()
+        assert all(
+            c["heading_path"][-1].startswith(f"Article {article}.") for c in answer["citations"]
+        )

@@ -115,6 +115,7 @@ class Chunk(Base):
             postgresql_with={"m": 16, "ef_construction": 64},
             postgresql_ops={"embedding": "vector_cosine_ops"},
         ),
+        Index("ix_chunks_heading_ref", "collection_id", "heading_ref"),
         Index("ix_chunks_tsv", "tsv", postgresql_using="gin"),
         UniqueConstraint("document_id", "ordinal"),
     )
@@ -131,6 +132,14 @@ class Chunk(Base):
     content: Mapped[str] = mapped_column(Text)
     token_count: Mapped[int] = mapped_column(Integer)
     embedding: Mapped[list[float] | None] = mapped_column(Vector(EMBEDDING_DIM))
+    heading_ref: Mapped[str | None] = mapped_column(
+        Text,
+        Computed(
+            "substring(lower(metadata -> 'heading_path' ->> -1) from "
+            "'^((article|section|chapter|clause|rule) [0-9]+[a-z]*([.][0-9]+)*)')",
+            persisted=True,
+        ),
+    )
     # Kept in sync by Postgres itself, so BM25 search can never go stale.
     tsv: Mapped[Any] = mapped_column(
         TSVECTOR, Computed("to_tsvector('english', content)", persisted=True)

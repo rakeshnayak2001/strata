@@ -121,6 +121,11 @@ class Retriever:
             except ProviderError:
                 result.degraded.append("rerank")
 
+        # Preserve exact section lookups across fusion and cross-encoder scoring.
+        # Python's stable sort keeps the learned order within each tier.
+        if any(c.signals.get("heading_match") for c in candidates):
+            candidates.sort(key=lambda c: not c.signals.get("heading_match"))
+
         if dedupe:
             drop = near_duplicate_indexes([c.content for c in candidates])
             candidates = [c for i, c in enumerate(candidates) if i not in drop]
