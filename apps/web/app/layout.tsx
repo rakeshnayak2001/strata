@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { Inter, Instrument_Serif, JetBrains_Mono } from "next/font/google";
+import { Providers } from "@/components/providers";
+
 import "./globals.css";
 
 // Visual language: a serif display face with italic accents, a clean sans
@@ -25,7 +27,9 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${sans.variable} ${serif.variable} ${mono.variable} antialiased`}>
-      <body className="bg-ink text-paper min-h-dvh font-sans">{children}</body>
+      <body className="bg-ink text-paper min-h-dvh font-sans">
+        <Providers>{children}</Providers>
+      </body>
     </html>
   );
 }
