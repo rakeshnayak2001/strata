@@ -32,6 +32,7 @@ services:
       CORS_ORIGINS: '["http://localhost:3000"]'
     command: >
       sh -c "alembic upgrade head &&
+             python -m strata.demo seed &&
              uvicorn strata.api.main:app --host 0.0.0.0 --port 8000 --reload --reload-dir strata"
     ports: ["8000:8000"]
     volumes:
@@ -44,6 +45,7 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+      start_period: 15m
 
   web:
     image: node:22-alpine
@@ -51,6 +53,8 @@ services:
     command: sh -c "npm ci && npm run dev -- --hostname 0.0.0.0"
     environment:
       NEXT_PUBLIC_API_URL: http://localhost:8000
+      NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL:-}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${NEXT_PUBLIC_SUPABASE_ANON_KEY:-}
       WATCHPACK_POLLING: "true"
     ports: ["3000:3000"]
     volumes:

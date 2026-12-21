@@ -72,6 +72,7 @@ class AgentState(TypedDict, total=False):
     context: list[RetrievedChunk]
     degraded: list[str]
     # per (sub-)query stage timings from the retriever: embed, vector, bm25, fuse, rerank
+    question_vector: list[float] | None
     retrieval_timings: list[dict[str, Any]]
     attempts: int
     # generation / critique
@@ -222,6 +223,9 @@ class RAGAgent:
                     top_k=self.context_k,
                     mode=state.get("retrieval_mode", "hybrid_rerank"),
                     filters=state.get("filters"),
+                    query_vector=state.get("question_vector")
+                    if query == state["question"]
+                    else None,
                 )
                 for query in state["pending_queries"]
             )

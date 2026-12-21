@@ -33,7 +33,7 @@ async def owned_collection(
     session: AsyncSession = Depends(get_session),
 ) -> Collection:
     collection = await readable_collection(collection_id, principal, session)
-    if collection.user_id != principal.user_id:
+    if collection.is_public or collection.user_id != principal.user_id:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "this collection is read-only")
     return collection
 

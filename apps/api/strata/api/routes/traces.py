@@ -119,6 +119,7 @@ class Stats(BaseModel):
     # Latency of answered (non-cached) queries vs cache hits: what the cache saves.
     latency_p50_uncached_ms: float | None
     latency_p50_cached_ms: float | None
+    latency_saved_ms: float | None
     avg_cost_usd: float | None
     total_cost_usd: float
     total_tokens: int
@@ -194,6 +195,9 @@ async def stats(
         latency_p95_ms=rnd(row[6]),
         latency_p50_uncached_ms=rnd(split.get(False)),
         latency_p50_cached_ms=rnd(split.get(True)),
+        latency_saved_ms=rnd(split[False] - split[True])
+        if True in split and False in split
+        else None,
         avg_cost_usd=rnd(row[7], 6),
         total_cost_usd=round(float(row[8]), 6),
         total_tokens=int(row[9]),

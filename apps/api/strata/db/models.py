@@ -65,6 +65,7 @@ class Collection(Base):
     embedding_model: Mapped[str] = mapped_column(String(200))
     embedding_dim: Mapped[int] = mapped_column(Integer, default=EMBEDDING_DIM)
     is_public: Mapped[bool] = mapped_column(Boolean, default=False)
+    content_revision: Mapped[int] = mapped_column(BigInteger, server_default="0")
     created_at: Mapped[datetime] = _created_at()
 
     # Deletion cascades in the database (ON DELETE CASCADE), not in the ORM.

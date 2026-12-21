@@ -251,7 +251,7 @@ class StrataTools:
         if not principal.can_write(self.settings):
             raise PermissionError("an API key is required to add documents")
         target = await self.resolve_collection(principal, collection)
-        if target.user_id != principal.user_id:
+        if target.is_public or target.user_id != principal.user_id:
             raise PermissionError(f"collection {target.name!r} is read-only")
         try:
             await assert_public_url(url)  # fail fast, before queueing anything

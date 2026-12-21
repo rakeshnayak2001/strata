@@ -87,7 +87,7 @@ function Uploader({ collection, onDone }: { collection: Collection; onDone: () =
       <Card className="p-6 text-sm">
         <Eyebrow>Read-only</Eyebrow>
         <p className="text-muted mt-2">
-          This is the public demo collection. Create your own collection to upload documents.
+          This collection is read-only. Select a private collection to upload documents.
         </p>
       </Card>
     );
@@ -321,6 +321,7 @@ function DocumentList({ collection }: { collection: Collection }) {
 }
 
 export function Workspace() {
+  const access = useQuery({ queryKey: ["capabilities"], queryFn: api.capabilities });
   const { current, collections, loading, error, refresh } = useCollection();
   const qc = useQueryClient();
 
@@ -337,7 +338,15 @@ export function Workspace() {
         Each collection is chunked, embedded and indexed for both vector and keyword search.
       </PageTitle>
       <div className="mb-8 flex flex-wrap items-start gap-3">
-        <NewCollection />
+        {access.data?.can_write ? (
+          <NewCollection />
+        ) : access.error ? (
+          <ErrorNote error={access.error} />
+        ) : access.data ? (
+          <p className="text-muted text-sm">Read-only demo. Private workspaces require sign-in.</p>
+        ) : (
+          <Spinner />
+        )}
       </div>
       <ErrorNote error={error} />
       {loading ? (

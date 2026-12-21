@@ -210,7 +210,7 @@ export function Traces() {
           value={ms(s?.latency_p50_uncached_ms ?? s?.latency_p50_ms)}
           hint={
             s?.latency_p50_cached_ms != null
-              ? `cache hits: ${ms(s.latency_p50_cached_ms)}`
+              ? `cache hits: ${ms(s.latency_p50_cached_ms)}${s.latency_saved_ms == null ? "" : " · median difference " + ms(s.latency_saved_ms)}`
               : "uncached answers"
           }
         />

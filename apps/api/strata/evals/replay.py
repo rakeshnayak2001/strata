@@ -20,6 +20,7 @@ async def replay(
     async with service.sessionmaker() as session:
         await invalidate_collection(session, collection.id)
         await session.commit()
+        collection = await session.get_one(Collection, collection.id)
     rows: dict[str, Any] = {}
     for mode in ("off", "cold", "warm"):
         answers = []
