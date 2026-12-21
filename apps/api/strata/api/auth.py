@@ -19,7 +19,7 @@ import jwt
 from fastapi import Depends, HTTPException, Request, status
 from jwt.types import Options
 
-from strata.api.keys import looks_like_key, resolve_key
+from strata.api.keys import hash_key, looks_like_key, resolve_key
 from strata.config import Settings, get_settings
 from strata.db.session import get_sessionmaker
 
@@ -28,6 +28,7 @@ from strata.db.session import get_sessionmaker
 class Principal:
     user_id: uuid.UUID
     anonymous: bool
+    key_id: str | None = None
 
     def can_write(self, settings: Settings) -> bool:
         return not self.anonymous or settings.env != "prod"
@@ -70,7 +71,7 @@ async def authenticate(authorization: str | None, settings: Settings) -> Princip
             user_id = await resolve_key(session, token.strip())
         if user_id is None:
             raise AuthError("invalid or revoked API key")
-        return Principal(user_id, anonymous=False)
+        return Principal(user_id, anonymous=False, key_id=hash_key(token.strip()))
     try:
         claims = _decode(token, settings)
         return Principal(uuid.UUID(claims["sub"]), anonymous=False)
@@ -80,7 +81,12 @@ async def authenticate(authorization: str | None, settings: Settings) -> Princip
 
 async def get_principal(request: Request, settings: Settings = Depends(get_settings)) -> Principal:
     try:
-        return await authenticate(request.headers.get("authorization"), settings)
+        principal = await authenticate(request.headers.get("authorization"), settings)
+        if principal.anonymous and settings.env == "prod":
+            # Separate browser sessions even though the corpus is public.
+            session = request.headers.get("x-strata-session") or uuid.uuid4().hex
+            return Principal(uuid.uuid5(settings.demo_user_id, session), anonymous=True)
+        return principal
     except AuthError as exc:
         raise HTTPException(
             status.HTTP_401_UNAUTHORIZED, str(exc), headers={"WWW-Authenticate": "Bearer"}

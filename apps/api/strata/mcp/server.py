@@ -315,11 +315,17 @@ def build_mcp_server(tools: StrataTools, stdio_principal: Principal | None = Non
                 f"the language model is unavailable right now ({exc.provider})"
             ) from exc
 
-    def principal_of(ctx: Context) -> Principal:
+    def principal_of(ctx: Context, bucket: str = "search") -> Principal:
         request = ctx.request_context.request
         if request is not None:
             principal = getattr(request, "scope", {}).get(PRINCIPAL_SCOPE_KEY)
             if isinstance(principal, Principal):
+                from strata.api.ratelimit import client_key, limiter
+
+                limit = getattr(tools.settings, f"rate_limit_{bucket}_per_min")
+                retry = limiter.hit(bucket, client_key(request, principal, tools.settings), limit)
+                if retry is not None:
+                    raise ToolError(f"Rate limit exceeded. Retry in {int(retry) + 1}s.")
                 return principal
             raise PermissionError("missing credentials")
         if stdio_principal is None:
@@ -347,7 +353,9 @@ def build_mcp_server(tools: StrataTools, stdio_principal: Principal | None = Non
     async def ask(
         question: str, collection: str, ctx: Context, conversation_id: str | None = None
     ) -> AskResult:
-        return await guarded(tools.ask(principal_of(ctx), question, collection, conversation_id))
+        return await guarded(
+            tools.ask(principal_of(ctx, "ask"), question, collection, conversation_id)
+        )
 
     @mcp.tool(
         description="Fetch a public web page or PDF URL and add it to one of your collections. "
@@ -356,7 +364,9 @@ def build_mcp_server(tools: StrataTools, stdio_principal: Principal | None = Non
     async def ingest_url(
         url: str, collection: str, ctx: Context, wait_seconds: float = 45
     ) -> IngestResult:
-        return await guarded(tools.ingest_url(principal_of(ctx), url, collection, wait_seconds))
+        return await guarded(
+            tools.ingest_url(principal_of(ctx, "ingest"), url, collection, wait_seconds)
+        )
 
     @mcp.resource(
         "strata://collections/{collection}",
