@@ -12,6 +12,7 @@ import { cx } from "@/lib/format";
 const NAV = [
   { href: "/app", label: "Workspace", hint: "Collections & documents" },
   { href: "/app/chat", label: "Chat", hint: "Ask the agent" },
+  { href: "/app/explore", label: "Explore", hint: "Vector space" },
   { href: "/app/evals", label: "Evals", hint: "Benchmarks & runs" },
   { href: "/app/traces", label: "Traces", hint: "Every request" },
   { href: "/app/connect", label: "Connect", hint: "MCP & API keys" },
