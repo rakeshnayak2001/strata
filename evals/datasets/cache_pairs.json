@@ -1,0 +1,205 @@
+{
+  "description": "Labelled question pairs for calibrating the semantic cache threshold. same=true: paraphrases that may share a cached answer. same=false: near-misses that differ in one detail (court, office, article number) and must NOT share an answer.",
+  "pairs": [
+    {
+      "a": "What is the retirement age of Supreme Court judges?",
+      "b": "At what age does a Supreme Court judge retire?",
+      "same": true
+    },
+    {
+      "a": "How long is the President's term?",
+      "b": "What is the term of office of the President of India?",
+      "same": true
+    },
+    {
+      "a": "Who appoints the Governor of a State?",
+      "b": "Who has the power to appoint a State Governor?",
+      "same": true
+    },
+    {
+      "a": "Can a person be tried twice for the same crime?",
+      "b": "Can someone be prosecuted twice for the same offence?",
+      "same": true
+    },
+    {
+      "a": "What is the minimum voting age?",
+      "b": "From what age can citizens vote in elections?",
+      "same": true
+    },
+    {
+      "a": "What is the official language of the Union?",
+      "b": "Which language is the official language of India's Union government?",
+      "same": true
+    },
+    {
+      "a": "How can the Constitution be amended?",
+      "b": "What is the procedure to amend the Constitution?",
+      "same": true
+    },
+    {
+      "a": "Is untouchability legal in India?",
+      "b": "Is the practice of untouchability allowed?",
+      "same": true
+    },
+    {
+      "a": "Who elects the Vice-President?",
+      "b": "How is the Vice-President of India elected?",
+      "same": true
+    },
+    {
+      "a": "When can a national emergency be declared?",
+      "b": "On what grounds can the President proclaim a national emergency?",
+      "same": true
+    },
+    {
+      "a": "What freedoms does Article 19 guarantee?",
+      "b": "Which freedoms are protected under Article 19?",
+      "same": true
+    },
+    {
+      "a": "How many hours before an arrested person must see a magistrate?",
+      "b": "Within how many hours must an arrested person be produced before a magistrate?",
+      "same": true
+    },
+    {
+      "a": "Can children work in factories?",
+      "b": "Is it legal to employ children in factories?",
+      "same": true
+    },
+    {
+      "a": "What is a Money Bill?",
+      "b": "How does the Constitution define a Money Bill?",
+      "same": true
+    },
+    {
+      "a": "How often is a Finance Commission set up?",
+      "b": "How frequently must the Finance Commission be constituted?",
+      "same": true
+    },
+    {
+      "a": "What is the term of a Panchayat?",
+      "b": "How long does a Panchayat last?",
+      "same": true
+    },
+    {
+      "a": "Who appoints Supreme Court judges?",
+      "b": "Who is responsible for appointing judges of the Supreme Court?",
+      "same": true
+    },
+    {
+      "a": "Can the President issue ordinances?",
+      "b": "Does the President have the power to promulgate ordinances?",
+      "same": true
+    },
+    {
+      "a": "what is the minimum age to become president",
+      "b": "What is the minimum age to be elected President of India?",
+      "same": true
+    },
+    {
+      "a": "Does the state provide free legal aid?",
+      "b": "Is free legal aid a duty of the State?",
+      "same": true
+    },
+    {
+      "a": "What is the retirement age of Supreme Court judges?",
+      "b": "What is the retirement age of High Court judges?",
+      "same": false
+    },
+    {
+      "a": "Who appoints the Governor of a State?",
+      "b": "Who appoints the Chief Minister of a State?",
+      "same": false
+    },
+    {
+      "a": "Can the President grant pardons?",
+      "b": "Can a Governor grant pardons?",
+      "same": false
+    },
+    {
+      "a": "How long is the President's term?",
+      "b": "How long is the Vice-President's term?",
+      "same": false
+    },
+    {
+      "a": "What is the term of the House of the People?",
+      "b": "What is the term of a Panchayat?",
+      "same": false
+    },
+    {
+      "a": "What is the minimum age to be a member of the House of the People?",
+      "b": "What is the minimum age to be a member of the Council of States?",
+      "same": false
+    },
+    {
+      "a": "Who elects the President?",
+      "b": "Who elects the Vice-President?",
+      "same": false
+    },
+    {
+      "a": "What does Article 21 say?",
+      "b": "What does Article 21A say?",
+      "same": false
+    },
+    {
+      "a": "What does Article 14 say?",
+      "b": "What does Article 15 say?",
+      "same": false
+    },
+    {
+      "a": "When can a national emergency be declared?",
+      "b": "When can a financial emergency be declared?",
+      "same": false
+    },
+    {
+      "a": "How many seats are reserved for women in Panchayats?",
+      "b": "How many seats are reserved for women in Municipalities?",
+      "same": false
+    },
+    {
+      "a": "Who appoints Supreme Court judges?",
+      "b": "Who removes Supreme Court judges?",
+      "same": false
+    },
+    {
+      "a": "What is the official language of the Union?",
+      "b": "What is the official language of a State?",
+      "same": false
+    },
+    {
+      "a": "How many members can the Council of States have?",
+      "b": "How many members can the House of the People have?",
+      "same": false
+    },
+    {
+      "a": "Who conducts elections to Parliament?",
+      "b": "Who conducts elections to Panchayats?",
+      "same": false
+    },
+    {
+      "a": "What are the fundamental rights?",
+      "b": "What are the fundamental duties?",
+      "same": false
+    },
+    {
+      "a": "Can Parliament make laws on citizenship?",
+      "b": "Can State legislatures make laws on citizenship?",
+      "same": false
+    },
+    {
+      "a": "What is the salary of the President?",
+      "b": "What is the salary of the Governor?",
+      "same": false
+    },
+    {
+      "a": "Who is the Comptroller and Auditor-General appointed by?",
+      "b": "Who is the Attorney-General appointed by?",
+      "same": false
+    },
+    {
+      "a": "What is a Money Bill?",
+      "b": "What is a Finance Bill?",
+      "same": false
+    }
+  ]
+}

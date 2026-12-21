@@ -9,6 +9,7 @@ threading a ledger through every function signature.
 from __future__ import annotations
 
 import logging
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -32,6 +33,7 @@ class CallRecord:
     latency_ms: float
     cost_usd: float
     label: str | None = None  # e.g. the agent node that made the call
+    ended_at: float = field(default_factory=time.time)  # wall clock, for trace waterfalls
 
 
 @dataclass(slots=True)
