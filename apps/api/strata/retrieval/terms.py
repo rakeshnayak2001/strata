@@ -57,3 +57,13 @@ def key_terms(text: str) -> frozenset[str]:
     """The terms that change what a question is about: numbers, ids and proper
     nouns. Two questions can share an answer only if these match exactly."""
     return frozenset(t.lower() for t in _KEY_TERM.findall(text) if t.lower() not in _NOT_KEY)
+
+
+_REFERENCE = re.compile(
+    r"\b(article|section|chapter|clause|rule)\s+([0-9]+[a-z]*(?:\.[0-9]+)*)\b", re.I
+)
+
+
+def numbered_references(text: str) -> set[str]:
+    """Keep identifiers intact, including alphabetic suffixes and decimal sections."""
+    return {f"{kind} {number}" for kind, number in _REFERENCE.findall(text.lower())}

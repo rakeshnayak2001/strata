@@ -39,7 +39,7 @@ from strata.retrieval.terms import key_terms as key_terms
 from strata.retrieval.types import RetrievalFilters
 
 # Bump when prompts or answer format change, so stale answers stop matching.
-PROMPT_VERSION = "1"
+PROMPT_VERSION = "2"
 
 
 @dataclass(frozen=True, slots=True)

@@ -78,7 +78,7 @@ flowchart LR
 | Full agent | Faithfulness, relevance, correctness, cost/query | Pending real run |
 | Cache off, cold and warm | Hit rate, latency and cost/query | Pending real run |
 
-The keyword mode is named `bm25` in the CLI. It uses PostgreSQL `ts_rank_cd`, a proximity-based ranking function. The [editable golden set](evals/datasets/constitution.json) includes single-article, multi-article and unanswerable cases. [Cache pairs](evals/datasets/cache_pairs.json) distinguish paraphrases from near misses.
+The keyword mode is named `bm25` in the CLI. It uses PostgreSQL `ts_rank_cd`, a proximity-based ranking function. Explicit numbered headings such as Article 21A receive priority in keyword and hybrid searches. The [editable golden set](evals/datasets/constitution.json) includes single-article, multi-article and unanswerable cases. [Cache pairs](evals/datasets/cache_pairs.json) distinguish paraphrases from near misses.
 
 Run from a checkout with Python 3.11, uv, a dedicated pgvector database and the real-provider configuration above. Export `DATABASE_URL` for that database. These commands make paid or quota-consuming requests.
 
