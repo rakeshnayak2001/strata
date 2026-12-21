@@ -228,3 +228,20 @@ REST and HTTP MCP share process-local token buckets per credential, signed-in
 user or guest IP. Continuous refill avoids a burst at the minute boundary.
 Deploy a single worker or use shared atomic buckets before horizontal scaling.
 Only trust forwarded addresses behind a proxy that overwrites the header.
+
+## Phase 8 · Browser state and streaming
+
+The nested App Router layout keeps the selected collection across pages.
+A fresh TanStack Query client per identity prevents an old account's cached
+collections or keys from appearing on the next sign-in. The guest session
+is random and scoped to the tab. Access tokens come from Supabase.
+
+Fetch streams support POST and bearer headers for chat. The UI treats tokens
+as a draft until the final agent event arrives, removes rejected drafts and
+aborts the reader on collection changes. The selected turn controls both
+the node timeline and numbered source panel. The Connect page keeps a new
+key in component memory and clears the displayed value on revocation.
+
+The Playwright test creates a uniquely named collection and key, exercises
+upload, chat, traces and both setup views, then removes its own test data.
+Run it against a disposable local API with offline providers.

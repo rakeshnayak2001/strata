@@ -4,6 +4,7 @@ vector-space explorer and the eval API (real Postgres, offline brain)."""
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -16,6 +17,8 @@ from strata.cache.semantic import SemanticCache, config_hash, key_terms
 from strata.config import get_settings
 from strata.db.models import Collection, SemanticCacheEntry
 from strata.db.session import get_sessionmaker
+from strata.evals.dataset import GoldenCase
+from strata.evals.runner import CONFIGS, CaseResult, RunResult, save_run
 
 pytestmark = pytest.mark.db
 
@@ -229,7 +232,7 @@ async def test_production_sessions_and_keys() -> None:
 
 async def test_cache_replay(collection_id: str, cache_on: None) -> None:
     from strata.agent.service import get_agent_service
-    from strata.evals.dataset import GoldenCase, GoldenSet
+    from strata.evals.dataset import GoldenSet
     from strata.evals.replay import replay
     from strata.evals.runner import EVAL_USER_ID
 
@@ -245,3 +248,26 @@ async def test_cache_replay(collection_id: str, cache_on: None) -> None:
         get_agent_service(), collection, GoldenSet(name="test", corpus="test", cases=[case])
     )
     assert [rows[m]["hit_rate"] for m in ("off", "cold", "warm")] == [0, 0, 1]
+
+
+# --- eval API ---------------------------------------------------------------------------
+
+
+async def test_eval_runs_api(client: AsyncClient) -> None:
+    case = GoldenCase(id="c1", type="paraphrase", question="q", expected_sources=["Article 1"])
+    run = RunResult(
+        CONFIGS["hybrid"],
+        "tiny",
+        {"name": "x", "chunk_strategy": "recursive"},
+        {"embedder": "e"},
+        None,
+        datetime.now(UTC),
+        [CaseResult(case, [], {"hit@1": 1.0}, 12.0, passed=True)],
+        metrics={"hit@1": 1.0, "n_cases": 1},
+    )
+    run_id = await save_run(get_sessionmaker(), run)
+
+    runs = (await client.get("/evals/runs", params={"dataset": "tiny"})).json()
+    assert runs[0]["id"] == str(run_id) and runs[0]["metrics"]["hit@1"] == 1.0
+    detail = (await client.get(f"/evals/runs/{run_id}")).json()
+    assert detail["cases"][0]["case_id"] == "c1" and detail["cases"][0]["passed"] is True
