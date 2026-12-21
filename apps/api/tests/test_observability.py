@@ -271,3 +271,41 @@ async def test_eval_runs_api(client: AsyncClient) -> None:
     assert runs[0]["id"] == str(run_id) and runs[0]["metrics"]["hit@1"] == 1.0
     detail = (await client.get(f"/evals/runs/{run_id}")).json()
     assert detail["cases"][0]["case_id"] == "c1" and detail["cases"][0]["passed"] is True
+
+
+# --- explorer ------------------------------------------------------------------------
+
+
+async def test_projection_and_query_point(client: AsyncClient, collection_id: str) -> None:
+    projection = (await client.get(f"/collections/{collection_id}/projection")).json()
+    points = projection["points"]
+    assert len(points) >= 4
+    assert {"x", "y", "z", "chunk_id", "doc", "heading"} <= set(points[0])
+    assert len(projection["explained_variance"]) == 3
+    assert projection["documents"][0]["title"]
+
+    projected = (
+        await client.post(
+            f"/collections/{collection_id}/projection/query",
+            json={"query": "personal liberty", "mode": "hybrid", "top_k": 3},
+        )
+    ).json()
+    assert set(projected["point"]) == {"x", "y", "z"}
+    assert projected["hits"][0]["rank"] == 1
+
+    chunk = (await client.get(f"/chunks/{projected['hits'][0]['chunk_id']}")).json()
+    assert chunk["content"] and chunk["document_title"]
+    assert (await client.get(f"/chunks/{uuid.uuid4()}")).status_code == 404
+
+
+@pytest.mark.parametrize("size", [1, 2, 3])
+def test_small_cloud(size: int) -> None:
+    import numpy as np
+
+    from strata.api.routes.explore import pca_fit
+
+    mean, basis, points, explained = pca_fit(np.eye(size, 768))
+    assert points.shape == (size, 3)
+    assert len(explained) == 3
+    assert np.allclose(points, (np.eye(size, 768) - mean) @ basis.T)
+    assert np.isfinite(points).all()
