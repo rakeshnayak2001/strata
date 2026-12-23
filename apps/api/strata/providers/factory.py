@@ -25,6 +25,7 @@ DEFAULT_EMBEDDING_MODELS: dict[EmbeddingProviderName, str] = {
     "gemini": "gemini-embedding-001",
     "openai": "text-embedding-3-small",
     "gateway": "openai/text-embedding-3-small",
+    "onnx": "Xenova/bge-base-en-v1.5",
     "local": "BAAI/bge-base-en-v1.5",
     "fake": "fake-embedding",
 }
@@ -107,6 +108,10 @@ def build_embeddings(settings: Settings) -> EmbeddingProvider:
         from strata.providers.embeddings.remote import GatewayEmbeddings
 
         return GatewayEmbeddings(model, batch_size=batch)
+    if provider == "onnx":
+        from strata.providers.onnx import OnnxEmbeddings
+
+        return OnnxEmbeddings(model, batch_size=batch)
     from strata.providers.embeddings.local import HashEmbeddings, LocalEmbeddings
 
     if provider == "local":

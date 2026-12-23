@@ -21,7 +21,7 @@ from strata.providers.base import EmbeddingProvider, estimate_tokens
 from strata.providers.types import EmbeddingResult, EmbedKind, ProviderError, Usage
 
 # bge models are trained with this prefix on queries (not on passages).
-_BGE_QUERY_PREFIX = "Represent this sentence for searching relevant passages: "
+BGE_QUERY_PREFIX = "Represent this sentence for searching relevant passages: "
 
 
 class LocalEmbeddings(EmbeddingProvider):
@@ -44,7 +44,7 @@ class LocalEmbeddings(EmbeddingProvider):
 
     async def _embed(self, texts: list[str], kind: EmbedKind) -> EmbeddingResult:
         if kind == "query" and "bge" in self.model.lower():
-            texts = [_BGE_QUERY_PREFIX + t for t in texts]
+            texts = [BGE_QUERY_PREFIX + t for t in texts]
 
         def run() -> list[list[float]]:
             arr = self._load().encode(texts, batch_size=32, normalize_embeddings=True)

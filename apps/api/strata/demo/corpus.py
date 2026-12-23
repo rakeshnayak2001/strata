@@ -73,7 +73,14 @@ async def ensure_collection(
             or existing.chunk_strategy != chunking.strategy
             or existing.chunk_params != params
         )
-        if is_public and stale and not recreate:
+        # Rebuilding takes a working demo offline, so it has to be asked for. A demo
+        # whose documents all failed has nothing to protect.
+        usable = await session.scalar(
+            select(Document.id)
+            .where(Document.collection_id == existing.id, Document.status != "failed")
+            .limit(1)
+        )
+        if is_public and stale and usable and not recreate:
             raise ValueError("Demo model changed. Use --recreate to explicitly rebuild it.")
         if not (stale or recreate):
             existing.is_public = is_public

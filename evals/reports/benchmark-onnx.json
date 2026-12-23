@@ -1,0 +1,205 @@
+{
+  "generated_at": "2026-12-23T19:10:57.819680+00:00",
+  "git_sha": "cd18f1b61229-dirty",
+  "dataset": "constitution",
+  "models": {
+    "embedder": "Xenova/bge-base-en-v1.5",
+    "reranker": "Xenova/ms-marco-MiniLM-L-6-v2"
+  },
+  "corpora": [
+    {
+      "chunking": "recursive",
+      "params": {
+        "strategy": "recursive",
+        "chunk_size": 400,
+        "min_size": 60
+      },
+      "documents": 27,
+      "chunks": 541,
+      "ingest_seconds": 49.0
+    }
+  ],
+  "results": [
+    {
+      "chunking": "recursive",
+      "mode": "vector",
+      "run_id": "d76aba04-d819-4418-a7c1-c49d295b8105",
+      "metrics": {
+        "n_cases": 50,
+        "n_answerable": 47,
+        "k": 5,
+        "hit@1": 0.8723,
+        "hit@k": 0.9574,
+        "recall@k": 0.9574,
+        "mrr": 0.9113,
+        "context_precision": 0.8881,
+        "by_type": {
+          "keyword": {
+            "n": 3,
+            "hit@k": 1.0,
+            "mrr": 0.8333
+          },
+          "multi": {
+            "n": 3,
+            "hit@k": 0.6667,
+            "mrr": 0.6667
+          },
+          "paraphrase": {
+            "n": 41,
+            "hit@k": 0.9756,
+            "mrr": 0.935
+          }
+        },
+        "latency_p50_ms": 19.4,
+        "latency_p95_ms": 21.2,
+        "cost_usd_total": 0.0,
+        "cost_usd_per_query": 0.0
+      }
+    },
+    {
+      "chunking": "recursive",
+      "mode": "bm25",
+      "run_id": "c791209e-9004-430e-8491-08841766b0ad",
+      "metrics": {
+        "n_cases": 50,
+        "n_answerable": 47,
+        "k": 5,
+        "hit@1": 0.3617,
+        "hit@k": 0.6383,
+        "recall@k": 0.6383,
+        "mrr": 0.4525,
+        "context_precision": 0.4409,
+        "by_type": {
+          "keyword": {
+            "n": 3,
+            "hit@k": 1.0,
+            "mrr": 1.0
+          },
+          "multi": {
+            "n": 3,
+            "hit@k": 0.3333,
+            "mrr": 0.3333
+          },
+          "paraphrase": {
+            "n": 41,
+            "hit@k": 0.6341,
+            "mrr": 0.4211
+          }
+        },
+        "latency_p50_ms": 9.7,
+        "latency_p95_ms": 13.6,
+        "cost_usd_total": 0,
+        "cost_usd_per_query": 0.0
+      }
+    },
+    {
+      "chunking": "recursive",
+      "mode": "hybrid",
+      "run_id": "c1c1e2cf-bc40-4070-85f6-878e782c77e0",
+      "metrics": {
+        "n_cases": 50,
+        "n_answerable": 47,
+        "k": 5,
+        "hit@1": 0.6596,
+        "hit@k": 0.8723,
+        "recall@k": 0.8617,
+        "mrr": 0.7312,
+        "context_precision": 0.7113,
+        "by_type": {
+          "keyword": {
+            "n": 3,
+            "hit@k": 1.0,
+            "mrr": 1.0
+          },
+          "multi": {
+            "n": 3,
+            "hit@k": 1.0,
+            "mrr": 0.5
+          },
+          "paraphrase": {
+            "n": 41,
+            "hit@k": 0.8537,
+            "mrr": 0.7285
+          }
+        },
+        "latency_p50_ms": 30.4,
+        "latency_p95_ms": 36.8,
+        "cost_usd_total": 0.0,
+        "cost_usd_per_query": 0.0
+      }
+    },
+    {
+      "chunking": "recursive",
+      "mode": "vector_rerank",
+      "run_id": "8d6239e9-4459-4b65-8220-b4c072a3baa2",
+      "metrics": {
+        "n_cases": 50,
+        "n_answerable": 47,
+        "k": 5,
+        "hit@1": 0.9149,
+        "hit@k": 0.9787,
+        "recall@k": 0.9787,
+        "mrr": 0.9468,
+        "context_precision": 0.9215,
+        "by_type": {
+          "keyword": {
+            "n": 3,
+            "hit@k": 1.0,
+            "mrr": 0.6667
+          },
+          "multi": {
+            "n": 3,
+            "hit@k": 0.6667,
+            "mrr": 0.6667
+          },
+          "paraphrase": {
+            "n": 41,
+            "hit@k": 1.0,
+            "mrr": 0.9878
+          }
+        },
+        "latency_p50_ms": 804.4,
+        "latency_p95_ms": 1022.7,
+        "cost_usd_total": 0.0,
+        "cost_usd_per_query": 0.0
+      }
+    },
+    {
+      "chunking": "recursive",
+      "mode": "hybrid_rerank",
+      "run_id": "8086102d-648d-44d5-b1f1-9e03025c127c",
+      "metrics": {
+        "n_cases": 50,
+        "n_answerable": 47,
+        "k": 5,
+        "hit@1": 0.9362,
+        "hit@k": 0.9787,
+        "recall@k": 0.9787,
+        "mrr": 0.9574,
+        "context_precision": 0.9311,
+        "by_type": {
+          "keyword": {
+            "n": 3,
+            "hit@k": 1.0,
+            "mrr": 1.0
+          },
+          "multi": {
+            "n": 3,
+            "hit@k": 0.6667,
+            "mrr": 0.6667
+          },
+          "paraphrase": {
+            "n": 41,
+            "hit@k": 1.0,
+            "mrr": 0.9756
+          }
+        },
+        "latency_p50_ms": 1376.8,
+        "latency_p95_ms": 1784.0,
+        "cost_usd_total": 0.0,
+        "cost_usd_per_query": 0.0
+      }
+    }
+  ],
+  "cache": null
+}

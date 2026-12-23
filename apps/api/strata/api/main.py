@@ -45,6 +45,8 @@ async def _warm_local_models() -> None:
     """Load the local cross-encoder in the background at startup. The first
     load (download + init) takes ~20s on CPU, which would otherwise land on
     the first user's request."""
+    if get_settings().embedding_provider == "onnx":
+        await get_embeddings().embed_query("warm-up")
     try:
         await get_reranker().score("warm-up", ["warm-up"])
         logger.info("local reranker loaded")
@@ -84,7 +86,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         else:
             worker.start()
             app.state.worker = worker
-    warmups = [asyncio.create_task(_warm_local_models())] if settings.reranker == "local" else []
+    warmups = (
+        [asyncio.create_task(_warm_local_models())]
+        if settings.reranker in ("local", "onnx")
+        else []
+    )
     if "local" in (settings.stt_provider, settings.tts_provider):
         warmups.append(asyncio.create_task(_warm_local_speech()))
     async with AsyncExitStack() as stack:

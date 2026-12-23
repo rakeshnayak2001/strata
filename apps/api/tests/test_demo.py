@@ -1,13 +1,14 @@
 """Real Postgres demo provisioning, access controls and job isolation."""
 
+from functools import partial
 from pathlib import Path
 
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from strata.config import get_settings
-from strata.db.models import Job
+from strata.db.models import Document, Job
 from strata.db.session import get_sessionmaker
 from strata.demo.corpus import ensure_collection, ingest_markdown_dir
 from strata.ingestion.chunkers import RecursiveConfig
@@ -49,6 +50,26 @@ async def test_demo_is_read_only_and_idempotent(client: AsyncClient, tmp_path: P
     file.write_text("New edition", encoding="utf-8")
     with pytest.raises(ValueError, match="changed"):
         await ingest_markdown_dir(sessions, collection, tmp_path, embedder)
+    # Another embedding model would mean a rebuild, which a working demo refuses.
+    other_model = partial(
+        ensure_collection,
+        user_id=get_settings().demo_user_id,
+        name="Demo",
+        chunking=RecursiveConfig(),
+        embedding_model="another-model",
+        is_public=True,
+    )
+    async with sessions() as db:
+        with pytest.raises(ValueError, match="recreate"):
+            await other_model(db)
+        await db.execute(
+            update(Document).where(Document.collection_id == collection.id).values(status="failed")
+        )
+        await db.commit()
+        rebuilt = await other_model(db)  # nothing in it works, so nothing is lost
+        assert rebuilt.id != collection.id
+        await db.delete(rebuilt)
+        await db.commit()
 
 
 async def test_export_omits_prompt(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -85,7 +106,10 @@ async def test_production_guest(client: AsyncClient, monkeypatch: pytest.MonkeyP
         settings = get_settings()
         guest = await authenticate(None, settings)
         assert guest.anonymous and guest.user_id != settings.demo_user_id
-        assert (await client.get("/capabilities")).json() == {"can_write": False}
+        assert (await client.get("/capabilities")).json() == {
+            "can_write": False,
+            "quotes_only": True,
+        }
         assert (await client.post("/collections", json={"name": "Forbidden"})).status_code == 401
         assert (await client.post("/api-keys", json={"name": "Forbidden"})).status_code == 401
     finally:

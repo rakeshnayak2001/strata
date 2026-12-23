@@ -1,5 +1,6 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
@@ -520,6 +521,7 @@ export function Chat() {
   const { current } = useCollection();
   const [turns, setTurns] = useState<Turn[]>([]);
   const [question, setQuestion] = useState("");
+  const access = useQuery({ queryKey: ["capabilities"], queryFn: api.capabilities });
   const [mode, setMode] = useState<RetrievalMode>("hybrid_rerank");
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -781,6 +783,11 @@ export function Chat() {
             )}
             {voice.info && !voice.unsupported && <TalkButton voice={voice} />}
           </form>
+          {access.data?.quotes_only && (
+            <p className="text-muted px-4 pb-1 text-[11px]">
+              No language model is running here, so answers are quoted from the documents.
+            </p>
+          )}
           {voice.info && (
             <p className="text-muted flex flex-wrap items-center gap-x-4 gap-y-1 px-4 pb-1 text-[11px]">
               {voice.unsupported ? (
