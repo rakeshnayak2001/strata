@@ -11,7 +11,7 @@
  * is dropped.
  */
 
-import { API_URL, credentials } from "@/lib/api";
+import { credentials, socketUrl } from "@/lib/api";
 import type { AskEvent, RetrievalMode, SpokenAnswer } from "@/lib/types";
 import { ActivityDetector, DEFAULTS, OVER_PLAYBACK } from "@/lib/voice/activity";
 import { FRAME_MS, Microphone, microphoneError, type Frame } from "@/lib/voice/microphone";
@@ -287,9 +287,7 @@ export class VoiceController {
   }
 
   private connect() {
-    const socket = new WebSocket(
-      `${API_URL.replace(/^http/, "ws")}/collections/${this.collectionId}/voice`,
-    );
+    const socket = new WebSocket(socketUrl(`/collections/${this.collectionId}/voice`));
     socket.binaryType = "arraybuffer";
     this.socket = socket;
     this.greeted = false;

@@ -3,6 +3,7 @@
 # The function only gets files below this folder, so bring in what it reads at
 # run time: data, local models and the packages that run them. Then migrate the
 # database and load the demo corpus: both do nothing when already up to date.
+# The web app becomes plain files in public/, which Vercel serves from its CDN.
 set -eu
 
 mkdir -p evals data
@@ -22,6 +23,14 @@ uv pip install --python "$(command -v python)" --target vendor --no-deps -r "$wo
 export PYTHONPATH="${PYTHONPATH:+$PYTHONPATH:}$PWD/vendor"
 python -m strata.providers.prefetch
 du -sh vendor models
+
+(
+  cd ../web
+  npm ci --no-audit --no-fund
+  STATIC_EXPORT=1 NEXT_PUBLIC_API_URL="" npm run build
+)
+rm -rf public
+cp -R ../web/out public
 
 if [ -n "${DATABASE_URL:-}" ]; then
   python -m alembic upgrade head
