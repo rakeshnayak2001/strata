@@ -123,6 +123,20 @@ export type AskEvent =
   | ({ type: "answer" } & AgentAnswer)
   | { type: "error"; message: string };
 
+export type VoiceInfo = {
+  enabled: boolean;
+  max_recording_s: number;
+  sample_rate: number;
+  stt: string | null;
+  tts: string | null;
+  third_party: boolean;
+};
+
+export type SpokenAnswer = {
+  kind: "verbatim" | "rewritten" | "fallback" | "declined" | "greeting";
+  sentences: { text: string; source: string | null; chunk_ids: string[] }[];
+};
+
 export type SearchHit = {
   chunk_id: string;
   document_id: string;
@@ -188,7 +202,7 @@ export type Span = {
   id: string;
   parent?: string | null;
   name: string;
-  kind: "request" | "node" | "llm" | "embedding" | "retrieval" | "cache";
+  kind: "request" | "node" | "llm" | "embedding" | "retrieval" | "cache" | "voice";
   start_ms: number;
   duration_ms: number;
   status: string;

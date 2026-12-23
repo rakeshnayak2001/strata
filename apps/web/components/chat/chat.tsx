@@ -6,6 +6,8 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { JellyList } from "@/components/effects/jelly-scroll";
 import { Badge, Button, Card, Empty, Eyebrow, Spinner } from "@/components/ui/primitives";
+import { SourceSpace } from "@/components/voice/source-space";
+import { TalkButton, VoiceStatus } from "@/components/voice/talk-button";
 import { ApiError, api } from "@/lib/api";
 import { useCollection } from "@/lib/collection";
 import { cx, ms, pct, usd } from "@/lib/format";
@@ -16,7 +18,10 @@ import type {
   NodeName,
   NodeOutput,
   RetrievalMode,
+  SpokenAnswer,
 } from "@/lib/types";
+import type { VoiceEvent } from "@/lib/voice/controller";
+import { useVoice } from "@/lib/voice/use-voice";
 
 type NodeRun = {
   node: NodeName;
@@ -25,6 +30,20 @@ type NodeRun = {
   output?: NodeOutput;
   tokens?: number;
   error?: string;
+};
+
+/** What only a spoken turn has. */
+type VoiceTurn = {
+  /** False while the question is still being heard. */
+  heard: boolean;
+  needsConfirmation: boolean;
+  /** Shown instead of an answer, e.g. "I didn't hear anything." */
+  notice: string | null;
+  preparingSpeech: boolean;
+  spoken: SpokenAnswer | null;
+  /** The sentence being heard right now. */
+  speaking: number | null;
+  firstAudioMs: number | null;
 };
 
 type Turn = {
@@ -37,7 +56,23 @@ type Turn = {
   cache: { similarity: number; matched_question: string | null; lookup_ms: number } | null;
   error: string | null;
   done: boolean;
+  voice: VoiceTurn | null;
 };
+
+function newTurn(id: string, question: string, voice: VoiceTurn | null = null): Turn {
+  return {
+    id,
+    question,
+    nodes: [],
+    text: "",
+    discarded: [],
+    answer: null,
+    cache: null,
+    error: null,
+    done: false,
+    voice,
+  };
+}
 
 const EXAMPLES = [
   "Can a person be tried twice for the same crime?",
@@ -76,6 +111,59 @@ const LABELS: Record<NodeName, string> = {
   abstain: "Abstain",
   small_talk: "Small talk",
 };
+
+/** The current step in words a listener can follow. */
+const STEPS: Record<NodeName, string> = {
+  router: "Understanding the question…",
+  planner: "Planning the search…",
+  retriever: "Searching the documents…",
+  select: "Choosing passages…",
+  generator: "Writing the answer…",
+  critic: "Checking sources…",
+  refine: "Searching again…",
+  finalize: "Checking sources…",
+  abstain: "Checking sources…",
+  small_talk: "Thinking…",
+};
+
+function currentStep(turn: Turn | undefined): string {
+  if (!turn?.voice?.heard) return "Transcribing…";
+  if (turn.voice.preparingSpeech) return "Preparing to speak…";
+  const node = turn.nodes.at(-1)?.node;
+  return node ? STEPS[node] : "Thinking…";
+}
+
+/** Voice events change the turn's voice part; everything else is an ordinary agent event. */
+function reduceVoice(turn: Turn, event: VoiceEvent): Turn {
+  const update = (voice: Partial<VoiceTurn>, rest: Partial<Turn> = {}): Turn => ({
+    ...turn,
+    ...rest,
+    voice: turn.voice && { ...turn.voice, ...voice },
+  });
+  switch (event.type) {
+    case "transcript": {
+      const needsConfirmation = Boolean(event.needs_confirmation);
+      return update(
+        { heard: event.final, needsConfirmation },
+        { question: event.text, done: needsConfirmation },
+      );
+    }
+    case "no_speech":
+      // Whatever was guessed while listening wasn't there.
+      return update({ notice: event.message }, { done: true, question: "" });
+    case "recording_limit":
+      return update({ notice: `Recordings stop after ${event.seconds} seconds.` });
+    case "step":
+      return update({ preparingSpeech: true });
+    case "spoken":
+      return update({ spoken: { kind: event.kind, sentences: event.sentences } });
+    case "interrupted":
+      // Arrives twice: at once from this page, then from the server.
+      return update({ speaking: null, notice: "Interrupted." }, { done: true });
+    default:
+      return reduce(turn, event);
+  }
+}
 
 function reduce(turn: Turn, event: AskEvent): Turn {
   switch (event.type) {
@@ -276,10 +364,13 @@ function Timeline({ turn }: { turn: Turn | null }) {
 function Sources({
   turn,
   active,
+  speaking,
   onHover,
 }: {
   turn: Turn | null;
   active: number | null;
+  /** Chunks being read aloud. */
+  speaking: string[];
   onHover: (n: number | null) => void;
 }) {
   const citations = turn?.answer?.citations ?? [];
@@ -295,7 +386,9 @@ function Sources({
             onMouseLeave={() => onHover(null)}
             className={cx(
               "rounded-xl border p-3 transition-colors",
-              active === c.number ? "border-amber bg-amber/5" : "border-line",
+              active === c.number || speaking.includes(c.chunk_id)
+                ? "border-amber bg-amber/5"
+                : "border-line",
             )}
           >
             <div className="flex items-baseline gap-2">
@@ -345,6 +438,84 @@ function Verdict({ answer }: { answer: AgentAnswer }) {
   );
 }
 
+/** What is said aloud, sentence by sentence, with the current one lit. */
+function SpokenText({ voice }: { voice: VoiceTurn }) {
+  if (!voice.spoken) return null;
+  return (
+    <p className="border-line text-muted border-l pl-4 text-sm leading-relaxed" data-spoken>
+      <span className="sr-only">Read aloud: </span>
+      {voice.spoken.sentences.map((s, i) => (
+        <span
+          key={i}
+          className={cx("transition-colors", voice.speaking === i && "text-amber")}
+          aria-current={voice.speaking === i || undefined}
+        >
+          {s.text}{" "}
+        </span>
+      ))}
+    </p>
+  );
+}
+
+/** The transcript, editable: speech-to-text gets names and numbers wrong. */
+function SpokenQuestion({ turn, onAsk }: { turn: Turn; onAsk: (question: string) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const editing = draft !== null || turn.voice?.needsConfirmation;
+  if (!turn.voice?.heard || !editing) {
+    return (
+      <div className="flex items-baseline gap-3">
+        <p
+          className={cx(
+            "font-serif text-2xl leading-snug",
+            !turn.voice?.heard && "text-muted italic",
+          )}
+        >
+          {turn.question || (turn.done ? "" : "…")}
+        </p>
+        {turn.voice?.heard && (
+          <button
+            type="button"
+            onClick={() => setDraft(turn.question)}
+            className="text-muted hover:text-amber shrink-0 text-xs underline-offset-2 hover:underline"
+          >
+            Edit
+          </button>
+        )}
+      </div>
+    );
+  }
+  const value = draft ?? turn.question;
+  return (
+    <form
+      className="flex flex-col gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!value.trim()) return;
+        setDraft(null);
+        onAsk(value.trim());
+      }}
+    >
+      {turn.voice.needsConfirmation && draft === null && (
+        <p className="text-amber text-sm">I&rsquo;m not sure I heard that right. Is this it?</p>
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <input
+          autoFocus
+          value={value}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => e.key === "Escape" && setDraft(null)}
+          aria-label="Correct the transcript"
+          maxLength={4000}
+          className="border-line focus:border-amber min-w-0 flex-1 rounded-xl border bg-transparent px-4 py-2 font-serif text-xl outline-none"
+        />
+        <Button type="submit" variant="primary" disabled={!value.trim()}>
+          Ask again
+        </Button>
+      </div>
+    </form>
+  );
+}
+
 export function Chat() {
   const { current } = useCollection();
   const [turns, setTurns] = useState<Turn[]>([]);
@@ -356,6 +527,42 @@ export function Chat() {
   const abort = useRef<AbortController | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
   const busy = turns.some((t) => !t.done);
+
+  const change = (id: string, fn: (turn: Turn) => Turn) =>
+    setTurns((all) => all.map((t) => (t.id === id ? fn(t) : t)));
+  const changeVoice = (id: string, voice: Partial<VoiceTurn>) =>
+    change(id, (t) => ({ ...t, voice: t.voice && { ...t.voice, ...voice } }));
+
+  const voice = useVoice(
+    current?.id,
+    { conversationId, mode },
+    {
+      turn: (id, asked) => {
+        abort.current?.abort(); // speaking interrupts a typed answer too
+        setTurns((all) => [
+          // A turn cut off while listening has nothing to show.
+          ...all.filter((t) => t.done || t.question),
+          newTurn(id, asked ?? "", {
+            heard: asked !== null,
+            needsConfirmation: false,
+            notice: null,
+            preparingSpeech: false,
+            spoken: null,
+            speaking: null,
+            firstAudioMs: null,
+          }),
+        ]);
+        setSelected(id);
+      },
+      event: (id, event) => {
+        change(id, (t) => reduceVoice(t, event));
+        if (event.type === "answer" || (event.type === "interrupted" && event.conversation_id))
+          setConversationId(event.conversation_id);
+      },
+      sentence: (id, index) => changeVoice(id, { speaking: index }),
+      firstAudio: (id, elapsed) => changeVoice(id, { firstAudioMs: elapsed }),
+    },
+  );
 
   useEffect(() => () => abort.current?.abort(), [current?.id]);
 
@@ -373,18 +580,9 @@ export function Chat() {
 
   async function send(text: string) {
     if (!current || !text.trim() || busy) return;
+    voice.cancel(); // typing a question ends the spoken answer
     const id = crypto.randomUUID();
-    const turn: Turn = {
-      id,
-      question: text.trim(),
-      nodes: [],
-      text: "",
-      discarded: [],
-      answer: null,
-      cache: null,
-      error: null,
-      done: false,
-    };
+    const turn = newTurn(id, text.trim());
     setTurns((t) => [...t, turn]);
     setSelected(id);
     setQuestion("");
@@ -416,11 +614,17 @@ export function Chat() {
   }
 
   const active = turns.find((t) => t.id === selected) ?? turns.at(-1) ?? null;
+  const talking = turns.findLast((t) => t.voice);
+  const sentence =
+    talking?.voice?.speaking != null
+      ? talking.voice.spoken?.sentences[talking.voice.speaking]
+      : undefined;
+  const speakingChunks = sentence?.chunk_ids ?? [];
 
   if (!current) return <Empty title="No collection selected" />;
 
   return (
-    <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
+    <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
       <section className="flex min-h-[70dvh] flex-col">
         <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
           <div>
@@ -484,7 +688,11 @@ export function Chat() {
                   active?.id !== t.id && "opacity-70 hover:opacity-100",
                 )}
               >
-                <p className="font-serif text-2xl leading-snug">{t.question}</p>
+                {t.voice ? (
+                  <SpokenQuestion turn={t} onAsk={voice.ask} />
+                ) : (
+                  <p className="font-serif text-2xl leading-snug">{t.question}</p>
+                )}
                 {t.discarded.map((d, i) => (
                   <p key={i} className="text-muted text-sm line-through decoration-red-400/60">
                     {d.slice(0, 240)}
@@ -501,11 +709,13 @@ export function Chat() {
                       setHovered(n == null ? null : { turn: t.id, n });
                     }}
                   />
-                ) : !t.done ? (
+                ) : !t.done && (!t.voice || t.voice.heard) ? (
                   <p className="text-muted flex items-center gap-2 text-sm">
                     <Spinner /> {t.nodes.at(-1) ? `${LABELS[t.nodes.at(-1)!.node]}…` : "Thinking…"}
                   </p>
                 ) : null}
+                {t.voice && <SpokenText voice={t.voice} />}
+                {t.voice?.notice && <p className="text-muted text-sm">{t.voice.notice}</p>}
                 {t.error && <p className="text-sm text-red-300">{t.error}</p>}
                 {t.answer && (
                   <div className="text-muted flex flex-wrap items-center gap-2 font-mono text-[11px]">
@@ -514,6 +724,11 @@ export function Chat() {
                     <span>· {t.answer.input_tokens + t.answer.output_tokens} tokens</span>
                     <span>· {usd(t.answer.cost_usd)}</span>
                     {t.answer.attempts > 1 && <span>· refined once</span>}
+                    {t.voice?.firstAudioMs != null && (
+                      <span title="From the end of your question to the first sound">
+                        · spoke after {ms(t.voice.firstAudioMs)}
+                      </span>
+                    )}
                     {t.answer.degraded.length > 0 && (
                       <Badge tone="warn">degraded: {t.answer.degraded.join(", ")}</Badge>
                     )}
@@ -533,33 +748,76 @@ export function Chat() {
           <div ref={bottom} />
         </div>
 
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void send(question);
-          }}
-          className="bg-ink/90 sticky bottom-4 mt-8 flex items-center gap-2 rounded-full p-1 backdrop-blur"
-        >
-          <input
-            value={question}
-            onChange={(e) => setQuestion(e.target.value)}
-            placeholder={`Ask ${current.name}…`}
-            maxLength={4000}
-            className="border-line focus:border-amber flex-1 rounded-full border bg-transparent px-5 py-3 outline-none"
-          />
-          {busy ? (
-            <Button type="button" onClick={() => abort.current?.abort()}>
-              Stop
-            </Button>
-          ) : (
-            <Button type="submit" variant="primary" disabled={!question.trim()}>
-              Ask
-            </Button>
+        <div className="bg-ink/90 sticky bottom-4 mt-8 flex flex-col gap-1 rounded-3xl p-1 backdrop-blur">
+          <VoiceStatus voice={voice} step={currentStep(talking)} />
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void send(question);
+            }}
+            className="flex items-center gap-2"
+          >
+            <input
+              value={question}
+              onChange={(e) => setQuestion(e.target.value)}
+              placeholder={`Ask ${current.name}…`}
+              maxLength={4000}
+              className="border-line focus:border-amber min-w-0 flex-1 rounded-full border bg-transparent px-5 py-3 outline-none"
+            />
+            {busy ? (
+              <Button
+                type="button"
+                onClick={() => {
+                  abort.current?.abort();
+                  voice.cancel();
+                }}
+              >
+                Stop
+              </Button>
+            ) : (
+              <Button type="submit" variant="primary" disabled={!question.trim()}>
+                Ask
+              </Button>
+            )}
+            {voice.info && !voice.unsupported && <TalkButton voice={voice} />}
+          </form>
+          {voice.info && (
+            <p className="text-muted flex flex-wrap items-center gap-x-4 gap-y-1 px-4 pb-1 text-[11px]">
+              {voice.unsupported ? (
+                <span>{voice.unsupported} Typing works as usual.</span>
+              ) : (
+                <>
+                  <label className="flex cursor-pointer items-center gap-1.5">
+                    <input
+                      type="checkbox"
+                      className="accent-amber"
+                      checked={voice.interruptBySpeaking}
+                      onChange={(e) => voice.setInterruptBySpeaking(e.target.checked)}
+                    />
+                    Interrupt by speaking
+                  </label>
+                  <span>
+                    {voice.info.third_party
+                      ? "Audio goes to a speech provider and isn't stored by Strata."
+                      : "Audio is processed on this server and isn't stored."}
+                  </span>
+                </>
+              )}
+            </p>
           )}
-        </form>
+        </div>
       </section>
 
       <aside className="flex flex-col gap-6 lg:sticky lg:top-8 lg:max-h-[calc(100dvh-4rem)] lg:self-start lg:overflow-y-auto">
+        {talking && (
+          <Card>
+            <SourceSpace
+              collectionId={current.id}
+              spotlight={speakingChunks}
+              label={sentence?.source ?? null}
+            />
+          </Card>
+        )}
         <Card className="p-5">
           <Eyebrow className="mb-4">Agent timeline</Eyebrow>
           <Timeline turn={active} />
@@ -568,6 +826,7 @@ export function Chat() {
           <Eyebrow className="mb-4">Sources</Eyebrow>
           <Sources
             turn={active}
+            speaking={speakingChunks}
             active={hovered && active && hovered.turn === active.id ? hovered.n : null}
             onHover={(n) => active && setHovered(n == null ? null : { turn: active.id, n })}
           />
