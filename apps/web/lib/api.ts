@@ -11,6 +11,8 @@
  * EventSource can't send an Authorization header or a POST body.
  */
 
+import { useSyncExternalStore } from "react";
+
 import type {
   AgentAnswer,
   ApiKey,
@@ -34,10 +36,23 @@ import type {
   VoiceInfo,
 } from "@/lib/types";
 
-export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000").replace(
-  /\/$/,
-  "",
-);
+/** Empty when the API serves this app itself, so that requests are relative. */
+const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000").replace(/\/$/, "");
+
+const noChanges = () => () => {};
+
+/** The API's full address, for instructions people copy. */
+export function useApiUrl(): string {
+  return useSyncExternalStore(
+    noChanges,
+    () => API_URL || window.location.origin,
+    () => API_URL,
+  );
+}
+
+export function socketUrl(path: string): string {
+  return new URL(`${API_URL}${path}`, window.location.href).href.replace(/^http/, "ws");
+}
 
 export class ApiError extends Error {
   constructor(
