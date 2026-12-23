@@ -73,7 +73,8 @@ from httpx import ASGITransport, AsyncClient  # noqa: E402
 from sqlalchemy import text  # noqa: E402
 
 TABLES = (
-    "collections, documents, chunks, jobs, queries, traces, semantic_cache, api_keys, conversations"
+    "collections, documents, chunks, jobs, queries, traces, semantic_cache, api_keys, "
+    "conversations, eval_runs"
 )
 
 
