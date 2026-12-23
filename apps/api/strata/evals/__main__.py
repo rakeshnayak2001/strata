@@ -154,6 +154,14 @@ async def cmd_benchmark(args: argparse.Namespace) -> int:
     if not args.skip_cache:
         cache = await cache_study(get_embeddings(), DATASETS_DIR / "cache_pairs.json")
         data["cache"] = cache
+    if args.replay:
+        from strata.evals.replay import replay
+
+        collection, _ = await prepare_collection(
+            sessionmaker, golden, "recursive", get_embeddings()
+        )
+        data["replay"] = await replay(get_agent_service(), collection, golden.subset(args.replay))
+        data["models"]["llm"] = get_llm().model
     print(f"\nreport: {write_benchmark_report(data, name=args.output)}")
     return 0
 
@@ -242,6 +250,9 @@ def main(argv: list[str] | None = None) -> int:
     bench.add_argument("--dataset", default="constitution")
     bench.add_argument("--chunkings", default=",".join(CHUNKINGS))
     bench.add_argument("--modes", default=",".join(RETRIEVAL_MODES))
+    bench.add_argument(
+        "--replay", type=int, help="Compare off, cold and warm caches on N agent questions"
+    )
     bench.add_argument("--skip-cache", action="store_true")
     bench.add_argument(
         "--reranker-model", help="local cross-encoder to use instead of RERANKER_MODEL"
@@ -258,6 +269,10 @@ def main(argv: list[str] | None = None) -> int:
     gen.add_argument("--out", default=str(DATASETS_DIR / "draft.json"))
 
     args = parser.parse_args(argv)
+    if getattr(args, "replay", None) is not None and (
+        args.replay < 1 or get_settings().llm_provider == "fake"
+    ):
+        parser.error("Replay requires a positive count and a real LLM")
     from strata.providers.embeddings.local import HashEmbeddings
 
     if args.command != "generate" and isinstance(get_embeddings(), HashEmbeddings):

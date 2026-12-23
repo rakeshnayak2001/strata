@@ -12,7 +12,7 @@
 | 4 | Agent: LangGraph router → planner → retrieve → generate → critic loop, streaming, memory | ✅ (offline brain; live LLM run pending a Gemini key) |
 | 5 | MCP server: 4 tools + resources, stdio and Streamable HTTP, API keys, verified with MCP Inspector | ✅ |
 | 6 | Evals and benchmark | ✅ Harness and gate · live results pending |
-| 7 | Cache, traces, rate limiting | |
+| 7 | Cache, traces, rate limiting | ✅ |
 | 8–9 | Frontend app and visual layer | |
 | 10 | Demo corpus, deployment, docs | |
 
