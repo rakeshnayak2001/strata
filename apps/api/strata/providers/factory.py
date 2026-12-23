@@ -17,12 +17,14 @@ DEFAULT_LLM_MODELS: dict[LLMProviderName, str] = {
     "groq": "llama-3.3-70b-versatile",
     "openai": "gpt-4.1-mini",
     "anthropic": "claude-opus-5-5",
+    "gateway": "google/gemini-2.5-flash",
     "fake": "fake-llm",
 }
 
 DEFAULT_EMBEDDING_MODELS: dict[EmbeddingProviderName, str] = {
     "gemini": "gemini-embedding-001",
     "openai": "text-embedding-3-small",
+    "gateway": "openai/text-embedding-3-small",
     "local": "BAAI/bge-base-en-v1.5",
     "fake": "fake-embedding",
 }
@@ -61,6 +63,10 @@ def build_llm(
         from strata.providers.llm.anthropic import AnthropicLLM
 
         return AnthropicLLM(model, api_key=_key("anthropic", settings.anthropic_api_key), **common)
+    if provider == "gateway":
+        from strata.providers.llm.openai_compat import GatewayLLM
+
+        return GatewayLLM(model, **common)
     from strata.agent.offline import offline_brain
     from strata.providers.llm.fake import FakeLLM
 
@@ -74,7 +80,7 @@ def resolve_embedding_provider(settings: Settings) -> EmbeddingProviderName:
     if settings.embedding_provider is not None:
         return settings.embedding_provider
     match settings.llm_provider:
-        case "gemini" | "openai" | "fake":
+        case "gemini" | "openai" | "gateway" | "fake":
             return settings.llm_provider
         case _:
             return "local"
@@ -97,6 +103,10 @@ def build_embeddings(settings: Settings) -> EmbeddingProvider:
         return OpenAIEmbeddings(
             model, api_key=_key("openai", settings.openai_api_key), batch_size=batch
         )
+    if provider == "gateway":
+        from strata.providers.embeddings.remote import GatewayEmbeddings
+
+        return GatewayEmbeddings(model, batch_size=batch)
     from strata.providers.embeddings.local import HashEmbeddings, LocalEmbeddings
 
     if provider == "local":

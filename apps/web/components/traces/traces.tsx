@@ -25,6 +25,7 @@ const KIND_COLOR: Record<Span["kind"], string> = {
   embedding: "bg-[#9aa86b]",
   retrieval: "bg-[#b48ccf]",
   cache: "bg-emerald-400",
+  voice: "bg-[#e58f7b]",
 };
 
 /** Depth of each span in the parent tree, for indentation. */
@@ -78,6 +79,11 @@ function Waterfall({ trace }: { trace: TraceDetail }) {
             <Badge tone={trace.outcome === "answered" ? "good" : "warn"}>{trace.outcome}</Badge>
           )}
           {trace.cache_hit && <Badge tone="good">cache hit</Badge>}
+          {root?.attrs.voice === true && <Badge tone="accent">voice</Badge>}
+          {root?.attrs.interrupted === true && <Badge tone="warn">interrupted</Badge>}
+          {typeof root?.attrs.first_audio_ms === "number" && (
+            <span>first audio {ms(root.attrs.first_audio_ms)} ·</span>
+          )}
           <span>{ms(trace.duration_ms)}</span>
           <span>· {trace.input_tokens + trace.output_tokens} tokens</span>
           <span>· {usd(trace.cost_usd)}</span>
@@ -116,7 +122,7 @@ function Waterfall({ trace }: { trace: TraceDetail }) {
         ))}
       </div>
       <div className="text-muted flex flex-wrap gap-3 font-mono text-[10px]">
-        {(["node", "llm", "embedding", "retrieval", "cache"] as const).map((k) => (
+        {(["node", "llm", "embedding", "retrieval", "cache", "voice"] as const).map((k) => (
           <span key={k} className="flex items-center gap-1.5">
             <span className={cx("size-2 rounded-sm", KIND_COLOR[k])} /> {k}
           </span>

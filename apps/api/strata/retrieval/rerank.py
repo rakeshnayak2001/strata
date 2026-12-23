@@ -29,6 +29,7 @@ import httpx
 from strata.config import RerankerName, Settings, get_settings
 from strata.providers.base import with_retries
 from strata.providers.errors import to_provider_error
+from strata.providers.gateway import BASE_URL, gateway_token
 from strata.providers.types import ProviderError
 
 logger = logging.getLogger(__name__)
@@ -98,15 +99,18 @@ class _HostedReranker(Reranker):
 
     def __init__(self, model: str, api_key: str, timeout_s: float = 20.0) -> None:
         self.model = model
-        self._client = httpx.AsyncClient(
-            timeout=timeout_s, headers={"Authorization": f"Bearer {api_key}"}
-        )
+        self._api_key = api_key
+        self._client = httpx.AsyncClient(timeout=timeout_s)
+
+    def _token(self) -> str:
+        return self._api_key
 
     async def _score(self, query: str, passages: list[str]) -> list[float]:
         async def call() -> list[float]:
             try:
                 response = await self._client.post(
                     self.url,
+                    headers={"Authorization": f"Bearer {self._token()}"},
                     json={
                         "model": self.model,
                         "query": query,
@@ -141,12 +145,23 @@ class JinaReranker(_HostedReranker):
     url = "https://api.jina.ai/v1/rerank"
 
 
+class GatewayReranker(_HostedReranker):
+    """Vercel AI Gateway's Cohere-compatible endpoint."""
+
+    name = "gateway"
+    url = f"{BASE_URL}/v2/rerank"
+
+    def _token(self) -> str:
+        return gateway_token()
+
+
 DEFAULT_MODELS: dict[RerankerName, str] = {
     # Measured on the golden set (evals/reports/reranker-*.md): MiniLM-L-6 is
     # Compact CPU default. Compare alternatives with --reranker-model.
     "local": "cross-encoder/ms-marco-MiniLM-L-6-v2",
     "cohere": "rerank-v3.5",
     "jina": "jina-reranker-v2-base-multilingual",
+    "gateway": "cohere/rerank-v3.5",
     "none": "none",
 }
 
@@ -156,6 +171,8 @@ def build_reranker(settings: Settings) -> Reranker:
     model = settings.reranker_model or DEFAULT_MODELS[name]
     if name == "local":
         return CrossEncoderReranker(model)
+    if name == "gateway":
+        return GatewayReranker(model, api_key="")
     if name in ("cohere", "jina"):
         secret = settings.cohere_api_key if name == "cohere" else settings.jina_api_key
         if secret is None:

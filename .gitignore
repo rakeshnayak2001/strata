@@ -14,6 +14,10 @@ __pycache__/
 coverage.xml
 htmlcov/
 
+# Copied in by apps/api/vercel-build.sh
+apps/api/data/
+apps/api/evals/
+
 # Node / Next.js
 node_modules/
 .next/
