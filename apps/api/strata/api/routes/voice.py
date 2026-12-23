@@ -31,6 +31,7 @@ import logging
 import math
 import uuid
 from typing import Any, Literal
+from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError
@@ -116,6 +117,8 @@ def _origin_allowed(websocket: WebSocket, settings: Settings) -> bool:
     """CORS doesn't apply to WebSockets, so check the origin here. Clients that
     aren't browsers send none."""
     origin = websocket.headers.get("origin")
+    if origin is not None and urlsplit(origin).netloc == websocket.headers.get("host"):
+        return True  # the app is served from this very address
     return origin is None or "*" in settings.cors_origins or origin in settings.cors_origins
 
 

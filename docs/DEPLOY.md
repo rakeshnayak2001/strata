@@ -6,15 +6,16 @@ There are two ways to host it. **Vercel for everything** needs one account and n
 
 ## Everything on Vercel
 
-Two projects from the same repository, plus a Postgres database. The API runs as a Python function with small open models bundled inside it: a quantised bge embedder and MiniLM reranker, Whisper `base.en` and Piper. That is about 1.1 GB of files, within the limit for [large functions](https://vercel.com/docs/functions/limitations), and peaks near 1.4 GB of the 2 GB of memory.
+One project, plus a Postgres database. The web app is exported to plain files and served from Vercel's CDN. The API runs at the same address as a Python function with small open models bundled inside it: a quantised bge embedder and MiniLM reranker, Whisper `base.en` and Piper. That is about 1.1 GB of files, within the limit for [large functions](https://vercel.com/docs/functions/limitations), and peaks near 1.4 GB of the 2 GB of memory.
 
 There is no language model in this setup, so answers are sentences quoted from the retrieved passages, and the interface says so. For written answers, set `LLM_PROVIDER=gateway` in `vercel.env`. [AI Gateway](https://vercel.com/docs/ai-gateway) accepts the deployment's own OIDC token, so there is no key to store, but Vercel asks for a payment method before its free credit can be used. Any other provider works with its key set on the API project.
 
-1. **API project.** Import the repository with root directory `apps/api`. Connect a Postgres database with pgvector to it, such as Neon from the Storage tab, which sets `DATABASE_URL`. The other settings are in [`apps/api/vercel.env`](../apps/api/vercel.env). Set `CORS_ORIGINS` there to your web address.
+1. Import the repository with root directory `apps/api`.
+2. Connect a Postgres database with pgvector to it, such as Neon from the Storage tab, which sets `DATABASE_URL`. The other settings are in [`apps/api/vercel.env`](../apps/api/vercel.env).
+3. Redeploy. `vercel-build.sh` installs those settings, the models and the web app, migrates the database and seeds the demo. The last two do nothing when they are up to date.
+4. Follow [Verify the release](#5-verify-the-release), then ask something by voice.
 
-   On each deployment `vercel-build.sh` installs those settings and the models, migrates the database and seeds the demo. The last two do nothing when they are up to date. The deployment is read-only, since a function can't run the ingestion worker.
-2. **Web project.** Import the repository again with root directory `apps/web`. Its default API address is in [`apps/web/vercel.json`](../apps/web/vercel.json); set `NEXT_PUBLIC_API_URL` on the project to use yours.
-3. Follow [Verify the release](#5-verify-the-release), then ask something by voice.
+The deployment is read-only, since a function can't run the ingestion worker. To host the web app separately, see [step 4](#4-deploy-the-browser-app) and add its address to `CORS_ORIGINS`.
 
 A function runs for at most five minutes, so a voice connection closes after that. The browser opens a new one for the next question. Rate limits count per instance. If you use AI Gateway, its budget is the hard cap on spending.
 

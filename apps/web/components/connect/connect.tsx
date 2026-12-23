@@ -13,7 +13,7 @@ import {
   PageTitle,
   Spinner,
 } from "@/components/ui/primitives";
-import { API_URL, api } from "@/lib/api";
+import { api, useApiUrl } from "@/lib/api";
 import { useCollection } from "@/lib/collection";
 import { ago, cx } from "@/lib/format";
 
@@ -26,8 +26,8 @@ const TOOLS = [
 
 type Client = "claude" | "cursor" | "stdio";
 
-function snippet(client: Client, key: string): string {
-  const url = `${API_URL}/mcp/`;
+function snippet(client: Client, key: string, apiUrl: string): string {
+  const url = `${apiUrl}/mcp/`;
   if (client === "cursor") {
     return JSON.stringify(
       { mcpServers: { strata: { url, headers: { Authorization: `Bearer ${key}` } } } },
@@ -161,12 +161,13 @@ function Keys({ onCreated }: { onCreated: (key: string | null) => void }) {
 }
 
 export function Connect() {
+  const apiUrl = useApiUrl();
   const access = useQuery({ queryKey: ["capabilities"], queryFn: api.capabilities });
   const { current } = useCollection();
   const [key, setKey] = useState<string | null>(null);
   const [client, setClient] = useState<Client>("claude");
   const shownKey = key ?? "sk_strata_…";
-  const config = snippet(client, shownKey);
+  const config = snippet(client, shownKey, apiUrl);
 
   return (
     <>
