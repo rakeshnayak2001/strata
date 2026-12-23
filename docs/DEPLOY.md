@@ -8,18 +8,9 @@ There are two ways to host it. **Vercel for everything** needs one account and n
 
 Two projects from the same repository, plus a Postgres database. The API runs as a Python function. Language, embedding, reranking and speech models come from [AI Gateway](https://vercel.com/docs/ai-gateway), which accepts the deployment's own OIDC token, so there is no key to store. Free teams get monthly credit; Vercel may ask for a payment method before it can be used.
 
-1. **API project.** Import the repository with root directory `apps/api`. Connect a Postgres database with pgvector to it, such as Neon from the Storage tab, which sets `DATABASE_URL`. Add these variables:
+1. **API project.** Import the repository with root directory `apps/api`. Connect a Postgres database with pgvector to it, such as Neon from the Storage tab, which sets `DATABASE_URL`. The other settings are in [`apps/api/vercel.env`](../apps/api/vercel.env). Set `CORS_ORIGINS` there to your web address.
 
-   | Variable | Value |
-   | --- | --- |
-   | `ENV` | `prod` |
-   | `LLM_PROVIDER`, `EMBEDDING_PROVIDER`, `RERANKER` | `gateway` for each |
-   | `STT_PROVIDER`, `TTS_PROVIDER` | `gateway` for both |
-   | `WORKER_ENABLED` | `false`: a function can't run a background worker, so this deployment is read-only |
-   | `TRUST_PROXY_HEADERS` | `true`: Vercel's proxy sets the client address |
-   | `CORS_ORIGINS` | `["https://<web-host>"]`, which also decides who may open the voice WebSocket |
-
-   `vercel-build.sh` migrates the database and seeds the demo on each deployment. Both do nothing when they are up to date.
+   On each deployment `vercel-build.sh` installs those settings, migrates the database and seeds the demo. The last two do nothing when they are up to date. The deployment is read-only, since a function can't run the ingestion worker.
 2. **Web project.** Import the repository again with root directory `apps/web`, and set `NEXT_PUBLIC_API_URL` to the API's address.
 3. Follow [Verify the release](#5-verify-the-release), then ask something by voice.
 
