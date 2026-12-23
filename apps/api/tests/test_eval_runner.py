@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
 from test_agent import ART14, ART21, COLLECTION, StubRetriever, scripted
 
 from strata.agent.graph import RAGAgent
@@ -116,3 +117,22 @@ def test_cli_rejects_hash_embeddings() -> None:
     with pytest.raises(SystemExit) as exc:
         main(["benchmark"])
     assert exc.value.code == 2
+
+
+def test_git_sha_marks_uncommitted_code_and_still_fits_the_column(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import subprocess
+
+    from strata.evals.runner import git_sha, short_sha
+
+    def fake_run(command: list[str], **_: object) -> subprocess.CompletedProcess[str]:
+        output = "a" * 40 if "rev-parse" in command else " M apps/api/strata/config.py"
+        return subprocess.CompletedProcess(command, 0, stdout=output)
+
+    monkeypatch.delenv("GITHUB_SHA", raising=False)
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    sha = git_sha()
+    assert sha is not None and len(sha) <= 40
+    assert short_sha(sha).endswith("-dirty")
+    assert short_sha("b" * 40) == "b" * 10
