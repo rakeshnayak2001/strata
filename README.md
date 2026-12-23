@@ -38,6 +38,8 @@ The [demo corpus](data/demo/constitution) is a snapshot of the Preamble and arti
 ```mermaid
 flowchart LR
   UI[Next.js workspace] -->|REST and SSE| API[FastAPI]
+  Mic[Microphone and speaker] <-->|WebSocket: audio and events| Voice[Speech-to-text and text-to-speech]
+  Voice <-->|transcript in, checked sentences out| API
   Clients[Claude Desktop or Cursor] -->|stdio or HTTP| MCP[MCP server]
   API --> Jobs[Postgres job queue]
   MCP --> Jobs
@@ -63,9 +65,35 @@ flowchart LR
 
 - **Workspace** accepts PDF, DOCX, Markdown, plain text and URLs. Choose fixed, recursive or semantic chunking. Follow the ingestion job through indexing over server-sent events.
 - **Chat** shows the graph timeline, draft replacement, groundedness and numbered citations. Follow-ups use a rolling summary. Standalone verified answers can be reused above a cosine floor of 0.95 with a key-term guard.
+- **Voice** takes the same question aloud and answers aloud, through the same agent. Hold or tap to talk, correct the transcript, and interrupt by talking over the answer. See [Voice](#voice).
 - **Explore** projects stored embeddings with PCA. Select a chunk or query the cloud. Lines show actual retrieval results. A static two-axis view works with reduced motion or WebGL unavailable.
 - **Evals and traces** compare retrieval modes, expose failed cases and show per-node timing, token usage, cache statistics and costs. Optional Langfuse export uses OpenTelemetry.
 - **Connect** creates and revokes API keys and renders Claude Desktop and Cursor configurations. MCP offers `list_collections`, `search_knowledge`, `ask`, `ingest_url` and `strata://collections/{collection}`. See [transport verification](docs/MCP.md).
+
+## Voice
+
+![Asking about Article 21 aloud: the transcript, the checked answer, and its source lit in the vector space](docs/images/voice.gif)
+
+A spoken question becomes text and goes to the same agent as a typed one. The answer comes back as two or three sentences.
+
+- **Nothing unverified is spoken.** A sentence is read aloud only if that exact sentence passed the groundedness check. If the documents don't have the answer, it says so. Citation markers and URLs are never read. Sources are named: "According to Article 21, ...".
+- **Interrupt it.** Press the button or just start talking. The audio stops at once, the running request is cancelled, and your follow-up still knows what you had asked.
+- **See the source.** While a sentence plays, its source lights up in the source list and in the vector space.
+- **Private.** Audio is never stored. With the local models it doesn't leave the server.
+
+To run it free, with no speech key, add these to `.env`. Without them the talk button doesn't appear and everything else works as before.
+
+```dotenv
+STT_PROVIDER=local
+TTS_PROVIDER=local
+API_EXTRAS=--extra local --extra voice
+```
+
+Deepgram (streaming) and Vercel AI Gateway are the hosted options. [Why it works this way](docs/DESIGN_DECISIONS.md#phase-11-voice).
+
+### Measured
+
+@@VOICE_NUMBERS@@
 
 ## Benchmark
 
@@ -99,6 +127,8 @@ uv run python -m strata.evals run --config agent
 uv run python -m strata.evals benchmark --replay 50
 ```
 
+Voice has its own evaluation, `python -m strata.evals voice`, on the clips in [`evals/voice`](evals/voice).
+
 The CLI writes `eval_runs` and `eval_cases` and produces Markdown and JSON under `evals/reports/`. Use `--chunkings recursive` to restrict the retrieval sweep. Replay uses the recursive collection and repeats the same questions with the cache off, empty and populated. Compare warm latency with the off pass, and review near misses before changing any policy. A separate judge prompt scores answers. Its cost is excluded from serving cost. Pricing uses the provider ledger and configured model prices.
 
 CI runs an independent local-model retrieval gate. With `GEMINI_API_KEY` in GitHub Actions secrets it also grades a stratified subset. Missing or below-threshold required metrics fail that gate. Without the secret the answer step skips.
@@ -117,7 +147,7 @@ uv run alembic upgrade head
 uv run pytest
 ```
 
-Run the web checks with Node 22. For browser tests start a seeded offline API on port 8000, keep port 3000 free and use an isolated development database. Playwright creates and removes a test collection and API key.
+Run the web checks with Node 22. For browser tests start a seeded offline API on port 8000 with `STT_PROVIDER=fake` and `TTS_PROVIDER=fake`, keep port 3000 free and use an isolated development database. Playwright creates and removes a test collection and API key.
 
 ```sh
 cd apps/web
@@ -146,3 +176,4 @@ Python 3.11, FastAPI, Pydantic, SQLAlchemy, Alembic, PostgreSQL, pgvector, LangG
 | 8 | Workspace and dashboards | Implemented |
 | 9 | Landing page and explorer | Implemented |
 | 10 | Demo, deployment guide and documentation | Local demo verified, public URL pending |
+| 11 | Voice | Implemented, @@VOICE_STATUS@@ |
