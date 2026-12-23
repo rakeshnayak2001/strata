@@ -331,3 +331,85 @@ bias that comparison. Use paired replay for a controlled experiment.
   retention limits and an authenticated per-tenant evaluation catalog.
 - Evaluate a true BM25 extension and multilingual questions with independent
   human labels. Keep the baseline and experimental configurations reproducible.
+
+## Phase 11: voice
+
+### Voice is a way in and out, not a second agent
+
+```
+microphone → speech-to-text → AgentService.stream() → spoken version → text-to-speech → speaker
+```
+
+A spoken question becomes text and goes to the same `AgentService` as a typed one. Router, retrieval, reranking, critic, cache, memory and trace are the same code, so voice inherits every fix and every eval, and there is no second path that could answer differently. What `strata/voice/` adds is at the edges: hearing the question, and deciding what may be said aloud.
+
+*The alternative* is a speech-to-speech model that takes audio and answers in audio. It is faster and sounds more natural, but the answer exists only as sound the model is already saying. There is no draft for the critic to reject. For questions about law, being checkable is worth more than being quick.
+
+### Grounded before spoken
+
+On screen, tokens stream before the verdict, and a rejected draft is replaced in front of the reader. Sound can't be taken back, so voice waits for the critic. It is also stricter than the screen. An answer counts as grounded when 80% of its claims are supported, and the badge says so. A listener sees no badge. So the rule is per sentence: **a sentence is spoken only if that exact sentence passed the check** (`strata/voice/spoken.py`).
+
+- *Every claim passed and the answer is short.* Its own sentences are read, without the markers. No extra model call.
+- *Otherwise* the model writes two or three sentences, and each is checked again against the passages it cites. A rewrite can drop an exception or turn "may" into "must", which is why passing once isn't enough. Failing sentences are dropped, and a missing verdict counts as a failure.
+- Before that check, plain code requires every number and article reference in the sentence to appear in the cited passages.
+- *Nothing passed, or the agent abstained:* fixed wording says so. Small talk is never checked against anything, so it isn't read out either.
+
+"According to Article 21" is added in code from the citation, not by the model, so a sentence can't be credited to the wrong article.
+
+### One WebSocket
+
+`/ask` stays on SSE. Voice needs both directions at once: audio goes up while transcripts come down, and an interruption must arrive in the middle of an answer. Agent events have the same names and shape on both, so the interface reduces them with the same code.
+
+Audio is raw 16-bit PCM both ways. Any chunk boundary is valid, so nothing waits for a container to finish. At 32 kB/s it is about ten times the size of Opus, which is acceptable for a question of a few seconds. Opus would be the first change for poor mobile networks.
+
+Browsers can't set headers on a WebSocket, so credentials travel in the first message. A URL would put them in access logs. CORS doesn't cover WebSockets either, so the route checks `Origin` itself.
+
+### Interruptions
+
+"Stop" has to reach four places, and the order matters:
+
+1. **The speaker, locally.** The server sends audio faster than it plays, so seconds of it may be queued in the browser. The player stops its scheduled sources at once, before any network traffic.
+2. **The server.** A new `listen` implies an interrupt. Each turn is one asyncio task, and cancelling it unwinds whatever is running: retrieval, generation, a TTS request.
+3. **Audio already on its way.** The server waits until the old task has stopped before it sends anything else, and the browser drops audio that belongs to any turn but the current one.
+4. **Memory.** If the question was cut off before its answer, it is still written to the conversation as interrupted, so "and for High Court judges?" has something to refer to.
+
+The user can press the button or just start talking. For the second, the browser keeps the microphone open during the answer and watches the level: well above the noise floor for a quarter of a second counts as talking. Echo cancellation keeps the answer from interrupting itself, and the threshold is higher while audio plays. Half a second of audio is kept from before the trigger, so the first syllable isn't lost. A loud room can still set it off, so it has a switch.
+
+This exposed an older bug. The conversation summary was written after the answer had been sent, by the request itself. A client that left on the answer lost the turn, and one that followed up at once raced it. The summary now runs in its own task, and the next turn waits for the pending one.
+
+### Where the delay comes from
+
+The clock starts when the user stops talking. Traces show each part as a span in the same waterfall as the agent.
+
+| Span | What happens | How it is kept short |
+| --- | --- | --- |
+| `voice:stt` | Finish the transcript | Streaming providers have done most of it by then. Local Whisper decodes repeatedly while you talk, and reuses the last pass if it covered everything |
+| agent nodes | Route, retrieve, rerank, generate, check | The same as typing. This is most of the wait |
+| `voice:spoken_version` | Decide what may be said | Free for short, fully supported answers. Otherwise two small model calls |
+| `voice:first_audio` | Synthesise the first sentence | One sentence at a time, so playback starts before the second exists |
+
+The wait is filled with what is really happening ("Searching the documents", "Checking sources"), taken from the agent's own events. A filler such as "Great question" would hide the delay and say nothing true.
+
+Speaking each sentence as it is generated would save the critic's time, and it's the obvious optimisation. It would also mean speaking before checking, so it's the one this design rules out.
+
+### Speech providers
+
+`SpeechToText` and `TextToSpeech` are two small interfaces, both async iterators, so streaming and one-shot providers look alike. Reviewed in December 2026:
+
+| Provider | Listening | Speaking | Streams | List price |
+| --- | --- | --- | --- | --- |
+| `local` | faster-whisper `base.en` | Piper | Interim text by re-decoding; audio by sentence | Free, on your CPU |
+| `deepgram` | `nova-3` | `aura-2` | Both ways | $0.0077 per minute (promotional $0.0048), $0.030 per 1,000 characters |
+| `gateway` | `openai/gpt-transcribe` | `openai/tts-1` | No: one request per recording and per sentence | $0.0045 per minute, $0.015 per 1,000 characters |
+| `fake` | Canned | A tone | Yes | For tests |
+
+`local` is tested with real models. `deepgram` is tested against a stand-in that speaks its protocol, not against the live service. Piper is GPL-3.0 and is an optional dependency for that reason.
+
+The browser's built-in speech recognition is free too, but Chrome sends the audio to Google, Firefox doesn't have it, and its quality can't be measured from here.
+
+### Privacy and abuse
+
+Audio lives in memory for one turn and is never written anywhere. The transcript is stored like a typed question. The interface says whether audio stays on the server or goes to a provider. Recordings stop at 30 seconds, a spoken turn spends from both the `ask` and `voice` budgets, idle sockets are closed, and silence is recognised from its level before it reaches the agent.
+
+### Mishearing
+
+Speech-to-text fails where legal questions are least forgiving: numbers and names. The transcript is shown before the answer and can be corrected and asked again. Low confidence stops and asks instead of answering the wrong question. "Article 21-A" and "Article 243 ZH" are joined back to the form the headings use, because retrieval matches those exactly.

@@ -2,7 +2,7 @@
 
 The public demo lets anyone call an LLM-backed endpoint without signing in,
 so each caller gets a budget per minute and per bucket (`ask`, `search`,
-`ingest`). Callers are identified by API key or user id when authenticated,
+`ingest`, `voice`). Callers are identified by API key or user id when authenticated,
 and by client IP when anonymous.
 
 The algorithm is a token bucket: `limit` tokens, refilled continuously at
@@ -24,6 +24,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
 from fastapi import Depends, HTTPException, Request, status
+from starlette.requests import HTTPConnection
 
 from strata.api.auth import Principal, get_principal
 from strata.config import Settings, get_settings
@@ -76,7 +77,7 @@ class RateLimiter:
 limiter = RateLimiter()
 
 
-def client_key(request: Request, principal: Principal, settings: Settings) -> str:
+def client_key(request: HTTPConnection, principal: Principal, settings: Settings) -> str:
     if principal.key_id:
         return f"key:{principal.key_id}"
     if not principal.anonymous:

@@ -27,6 +27,8 @@ type Props = {
   selected: string | null;
   onSelect: (chunkId: string) => void;
   reducedMotion: boolean;
+  /** Sources being read aloud right now. They light up and the camera turns to them. */
+  spotlight?: string[];
 };
 
 /** Soft round sprite so points read as glowing dots, not squares. */
@@ -167,13 +169,46 @@ function QueryStar({ projection, query }: { projection: Projection; query: Proje
   );
 }
 
-/** Fly in from far away on load, then glide the orbit target to each new query. */
+function Spotlight({ projection, spotlight = [] }: Props) {
+  const group = useRef<THREE.Group>(null);
+  const lit = projection.points.filter((p) => spotlight.includes(p.chunk_id));
+  useFrame(({ clock }) => {
+    const pulse = 1 + Math.sin(clock.elapsedTime * 5) * 0.2;
+    group.current?.children.forEach((c) => c.scale.setScalar(pulse));
+  });
+  return (
+    <group ref={group}>
+      {lit.map((p) => (
+        <group key={p.chunk_id} position={[p.x * SPREAD, p.y * SPREAD, p.z * SPREAD]}>
+          <mesh>
+            <sphereGeometry args={[0.16, 20, 20]} />
+            <meshBasicMaterial color="#fff3dd" />
+          </mesh>
+          <mesh>
+            <sphereGeometry args={[0.42, 20, 20]} />
+            <meshBasicMaterial
+              color="#e0a85a"
+              transparent
+              opacity={0.28}
+              depthWrite={false}
+              blending={THREE.AdditiveBlending}
+            />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  );
+}
+
+/** Fly in from far away on load, then glide the orbit target to each new query or source. */
 function CameraRig({
   query,
+  source,
   controls,
   reducedMotion,
 }: {
   query: ProjectedQuery | null;
+  source: { x: number; y: number; z: number } | undefined;
   controls: RefObject<OrbitControlsImpl | null>;
   reducedMotion: boolean;
 }) {
@@ -185,6 +220,10 @@ function CameraRig({
     if (query?.point)
       target.current.set(query.point.x * SPREAD, query.point.y * SPREAD, query.point.z * SPREAD);
   }, [query]);
+
+  useEffect(() => {
+    if (source) target.current.set(source.x * SPREAD, source.y * SPREAD, source.z * SPREAD);
+  }, [source]);
 
   useFrame((_, delta) => {
     const ctl = controls.current;
@@ -203,6 +242,11 @@ function CameraRig({
 
 export default function VectorSpace(props: Props) {
   const controls = useRef<OrbitControlsImpl | null>(null);
+  const first = props.spotlight?.[0];
+  const source = useMemo(
+    () => props.projection.points.find((p) => p.chunk_id === first),
+    [props.projection, first],
+  );
   return (
     <Canvas
       camera={{ position: [0, 3.5, 60], fov: 55, near: 0.1, far: 200 }}
@@ -214,6 +258,7 @@ export default function VectorSpace(props: Props) {
       <fog attach="fog" args={["#0b0a09", 8, 34]} />
       <Cloud {...props} />
       {props.query && <QueryStar projection={props.projection} query={props.query} />}
+      <Spotlight {...props} />
       <OrbitControls
         ref={controls}
         enablePan={false}
@@ -224,7 +269,12 @@ export default function VectorSpace(props: Props) {
         autoRotate={!props.reducedMotion && !props.query}
         autoRotateSpeed={0.35}
       />
-      <CameraRig query={props.query} controls={controls} reducedMotion={props.reducedMotion} />
+      <CameraRig
+        query={props.query}
+        source={source}
+        controls={controls}
+        reducedMotion={props.reducedMotion}
+      />
     </Canvas>
   );
 }

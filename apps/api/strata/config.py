@@ -9,13 +9,15 @@ from __future__ import annotations
 import uuid
 from functools import lru_cache
 from typing import Literal
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from pydantic import Field, SecretStr
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-LLMProviderName = Literal["gemini", "groq", "openai", "anthropic", "fake"]
-EmbeddingProviderName = Literal["gemini", "openai", "local", "fake"]
-RerankerName = Literal["local", "cohere", "jina", "none"]
+LLMProviderName = Literal["gemini", "groq", "openai", "anthropic", "gateway", "fake"]
+EmbeddingProviderName = Literal["gemini", "openai", "gateway", "local", "fake"]
+RerankerName = Literal["local", "cohere", "jina", "gateway", "none"]
+SpeechProviderName = Literal["local", "deepgram", "gateway", "fake"]
 
 # pgvector's HNSW index needs a fixed-width column, so every embedding model we
 # support is configured to emit vectors of this size. See docs/DESIGN_DECISIONS.md.
@@ -55,6 +57,9 @@ class Settings(BaseSettings):
     groq_api_key: SecretStr | None = None
     openai_api_key: SecretStr | None = None
     anthropic_api_key: SecretStr | None = None
+    # Vercel AI Gateway. Not needed on Vercel, where the OIDC token is used.
+    ai_gateway_api_key: SecretStr | None = None
+    deepgram_api_key: SecretStr | None = None
 
     # --- Retrieval ---------------------------------------------------------------
     reranker: RerankerName = "local"
@@ -73,6 +78,17 @@ class Settings(BaseSettings):
     # Extra retrieve-and-regenerate rounds the critic may trigger.
     agent_max_refinements: int = 1
 
+    # --- Voice -------------------------------------------------------------------
+    # Voice is on when both are set. Typing works either way.
+    stt_provider: SpeechProviderName | None = None
+    stt_model: str | None = None
+    tts_provider: SpeechProviderName | None = None
+    tts_model: str | None = None
+    tts_voice: str | None = None
+    voice_max_recording_s: float = Field(30.0, gt=0, le=120)
+    # Close a socket that has sent nothing for this long.
+    voice_idle_timeout_s: float = 120.0
+
     # --- Semantic cache ------------------------------------------------------------
     semantic_cache_enabled: bool = True
     # Cosine similarity a new question needs to reuse a cached answer. Calibrated
@@ -86,6 +102,8 @@ class Settings(BaseSettings):
     rate_limit_ask_per_min: int = 10
     rate_limit_search_per_min: int = 60
     rate_limit_ingest_per_min: int = 10
+    # Spoken turns also count against `ask`; this caps the speech bill separately.
+    rate_limit_voice_per_min: int = 6
     # Honour X-Forwarded-For (only behind a proxy you trust, e.g. Render, Fly, Vercel).
     trust_proxy_headers: bool = False
 
@@ -113,6 +131,20 @@ class Settings(BaseSettings):
 
     # --- Web -------------------------------------------------------------------
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:3000"])
+
+    @field_validator("database_url")
+    @classmethod
+    def _use_asyncpg(cls, url: str) -> str:
+        """Accept the URLs hosts hand out (`postgres://…?sslmode=require`), which
+        name no driver and use libpq options that asyncpg doesn't know."""
+        parts = urlsplit(url)
+        if parts.scheme not in ("postgres", "postgresql", "postgresql+asyncpg"):
+            return url
+        query = dict(parse_qsl(parts.query))
+        query.pop("channel_binding", None)
+        if (mode := query.pop("sslmode", None)) and mode != "disable":
+            query["ssl"] = mode
+        return urlunsplit(parts._replace(scheme="postgresql+asyncpg", query=urlencode(query)))
 
     @property
     def asyncpg_dsn(self) -> str:

@@ -10,6 +10,7 @@ from pydantic import BaseModel
 
 from strata.providers.base import LLMProvider, schema_instruction
 from strata.providers.errors import to_provider_error
+from strata.providers.gateway import BASE_URL, gateway_token_async
 from strata.providers.types import Completion, Message, Usage
 
 
@@ -44,7 +45,7 @@ class _ChatCompletionsLLM(LLMProvider):
         self, messages: list[Message], *, temperature: float, max_tokens: int
     ) -> AsyncIterator[str | Usage]:
         params: dict[str, Any] = {"temperature": temperature, "max_tokens": max_tokens}
-        if self.name == "openai":
+        if self.name in ("openai", "gateway"):
             params["stream_options"] = {"include_usage": True}
         stream = await self._create(messages, stream=True, **params)
         usage = Usage()
@@ -87,6 +88,21 @@ class OpenAILLM(_ChatCompletionsLLM):
             },
         )
         return response.choices[0].message.content or "", self._usage(response)
+
+
+class GatewayLLM(OpenAILLM):
+    """Any model on Vercel AI Gateway, through its OpenAI-compatible API."""
+
+    name = "gateway"
+
+    def __init__(self, model: str, **kwargs: Any) -> None:
+        LLMProvider.__init__(self, model, **kwargs)
+        from openai import AsyncOpenAI
+
+        # The token is short-lived, so it is read for each request.
+        self._client = AsyncOpenAI(
+            api_key=gateway_token_async, base_url=f"{BASE_URL}/v1", max_retries=0
+        )
 
 
 class GroqLLM(_ChatCompletionsLLM):
