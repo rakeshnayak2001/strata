@@ -38,6 +38,7 @@ _PRICES: dict[str, tuple[float, float]] = {
     "claude-haiku-5-5": (0.10, 0.50),
     # Local / test models cost nothing.
     "BAAI/bge-base-en-v1.5": (0.0, 0.0),
+    "Xenova/bge-base-en-v1.5": (0.0, 0.0),
     "fake-llm": (0.0, 0.0),
     "fake-embedding": (0.0, 0.0),
 }
