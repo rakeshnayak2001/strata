@@ -69,14 +69,21 @@ flowchart LR
 
 ## Benchmark
 
-**Pending a real model run.** Results require real embeddings, a working reranker and an LLM for generation, independent judging and cache replay. The table stays empty until the current code and dataset have been evaluated together.
+Retrieval on 47 answerable questions about the Constitution of India, top 5, recursive chunking. Local models on 2 vCPUs: `bge-base-en-v1.5` embeddings and a MiniLM cross-encoder.
 
-| Experiment | Measures | Result |
-| --- | --- | --- |
-| Vector, keyword, hybrid | Hit@k, MRR, context precision | Pending real run |
-| Vector + rerank, hybrid + rerank | Retrieval quality, p50 and p95 | Pending real run |
-| Full agent | Faithfulness, relevance, correctness, cost/query | Pending real run |
-| Cache off, cold and warm | Hit rate, latency and cost/query | Pending real run |
+| Retrieval | hit@1 | hit@5 | MRR | p50 latency |
+| --- | --- | --- | --- | --- |
+| Vector | 87.2% | 97.9% | 0.919 | 92 ms |
+| Keyword | 36.2% | 63.8% | 0.453 | 18 ms |
+| Hybrid (RRF) | 68.1% | 87.2% | 0.745 | 118 ms |
+| Vector + rerank | 89.4% | 97.9% | 0.936 | 1.7 s |
+| **Hybrid + rerank** | **93.6%** | **97.9%** | **0.957** | 2.6 s |
+
+- **Hybrid search alone is worse than vector search here.** Most questions are paraphrases, keyword search is weak on those, and RRF gives it an equal vote. It pays off once a reranker can sort the candidates.
+- **Reranking costs seconds on a CPU.** Use a hosted reranker, or vector search alone, where speed matters more than the first result.
+- **At its 0.95 threshold the semantic cache only answers near-identical repeats:** it reused none of the 20 paraphrases in the test set. 0.88 would reuse 30% with no wrong hits. The stricter value is deliberate, since a wrong hit in a legal answer costs more than a miss.
+
+The [full report](evals/reports/benchmark.md) covers all three chunking strategies and the cache study. **Not measured yet:** faithfulness, correctness and cost of complete answers, which need a real LLM.
 
 The keyword mode is named `bm25` in the CLI. It uses PostgreSQL `ts_rank_cd`, a proximity-based ranking function. Explicit numbered headings such as Article 21A receive priority in keyword and hybrid searches. The [editable golden set](evals/datasets/constitution.json) includes single-article, multi-article and unanswerable cases. [Cache pairs](evals/datasets/cache_pairs.json) distinguish paraphrases from near misses.
 
@@ -134,7 +141,7 @@ Python 3.11, FastAPI, Pydantic, SQLAlchemy, Alembic, PostgreSQL, pgvector, LangG
 | 3 | Retrieval and reranking | Implemented |
 | 4 | Agent, critic and memory | Offline verified, live run pending |
 | 5 | MCP transports and keys | SDK tested, Claude Desktop capture pending |
-| 6 | Evals, benchmark and CI | Implemented, real answer report pending |
+| 6 | Evals, benchmark and CI | Retrieval measured, answer quality pending a real LLM |
 | 7 | Cache, traces and limits | Implemented, live Langfuse delivery unverified |
 | 8 | Workspace and dashboards | Implemented |
 | 9 | Landing page and explorer | Implemented |
