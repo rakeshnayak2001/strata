@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+!apps/api/vercel.env
 
 # Python
 __pycache__/

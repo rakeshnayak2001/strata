@@ -8,6 +8,7 @@ set -eu
 mkdir -p evals data
 cp -R ../../evals/datasets ../../evals/reports evals/
 cp -R ../../data/demo data/
+cp vercel.env .env
 
 if [ -n "${DATABASE_URL:-}" ]; then
   python -m alembic upgrade head
