@@ -63,3 +63,4 @@ class RetrievalResult:
     timings_ms: dict[str, float] = field(default_factory=dict)
     # Set when a stage was skipped because its provider failed (e.g. reranker down).
     degraded: list[str] = field(default_factory=list)
+    query_vector: list[float] | None = field(default=None, repr=False)

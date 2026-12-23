@@ -19,3 +19,12 @@
   background: var(--color-amber);
   color: var(--color-ink);
 }
+
+.hero-art {
+  mask-image: linear-gradient(to bottom, black 24%, transparent 45%);
+}
+@media (min-width: 900px) and (min-aspect-ratio: 1.18) {
+  .hero-art {
+    mask-image: linear-gradient(to right, transparent 47%, black 61%);
+  }
+}
