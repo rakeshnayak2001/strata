@@ -1,6 +1,6 @@
 # Design decisions
 
-This file records why Strata is built the way it is. Each phase adds to it; the full version (hybrid search, RRF, the critic loop, chunking trade-offs, cost/latency) is completed in phase 10.
+These notes explain the architecture, the alternatives considered and the limits of the current deployment.
 
 ## Phase 1: foundations
 
@@ -98,7 +98,7 @@ The remaining gap is DNS rebinding between our lookup and the HTTP client's. The
 
 ### Auth
 
-Requests carry a Supabase JWT, verified against the project's JWKS (asymmetric keys) or the legacy HS256 secret. With no token, a caller is anonymous and acts as the demo user: they can read public collections, and outside production they can also write, so local development needs no Supabase project. Someone else's collection returns 404, not 403, so ids can't be probed.
+Requests carry a Supabase JWT, verified against the project's JWKS (asymmetric keys) or the legacy HS256 secret. With no token, a caller is anonymous. Production browser sessions have separate trace identities. In development guests share the demo owner identity, so they can read public collections, and outside production they can also write, so local development needs no Supabase project. Someone else's collection returns 404, not 403, so ids can't be probed.
 
 ## Phase 3: retrieval
 
@@ -128,7 +128,7 @@ Document, tag and date filters are `WHERE` clauses in both first-stage queries. 
 
 ### Reranking
 
-Both first-stage searches score the query and each chunk *independently* (a bi-encoder, so chunk vectors can be precomputed and indexed). A cross-encoder (`BAAI/bge-reranker-base`) reads the query and a passage *together*, which is far more accurate and far too slow for a whole corpus, but fine for 30 candidates: about 0.6s on a laptop CPU, measured. The reranker is an interface with local, Cohere, Jina and no-op implementations. If it fails, the request still succeeds with the fused order, and the result is marked `degraded: ["rerank"]` so traces and evals can see it happened. The model loads in the background at startup, because the first load takes about 20s.
+Vector retrieval precomputes passage embeddings. The reranker reads a query and a passage together, so it runs only on a shortlist. MiniLM is the compact local default. BGE, Cohere and Jina are alternatives. A provider failure preserves the fused ranking and adds a degradation flag. The benchmark rejects degraded rankings to avoid attributing the baseline to a failed reranker.
 
 ### Near-duplicate removal
 
@@ -162,7 +162,7 @@ Retrieval-augmented models still hallucinate: they blend in prior knowledge, ove
 2. otherwise, if the critic thinks the information exists but wasn't retrieved, **retrieves once more** with its `refined_query` and regenerates (adding context instead of replacing it);
 3. otherwise **abstains**: "I don't know based on these documents."
 
-Abstaining is a feature: for legal and regulatory questions, a confident wrong answer costs far more than an honest "not in these documents". The loop is capped at one refinement because each round adds two LLM calls of latency, and in practice a second refinement rarely finds what the first missed. Phase 6 measures faithfulness with and without the critic.
+Abstaining is a feature: for legal and regulatory questions, a confident wrong answer costs far more than an honest "not in these documents". The loop is capped at one refinement because each round adds two LLM calls of latency, and in practice a second refinement rarely finds what the first missed. The eval runner judges the final answer with a separate prompt.
 
 *Trade-off:* the critic roughly doubles LLM cost per answer. Its own judgement can be wrong too, so the threshold is configurable and the eval harness uses a separate judge prompt.
 
@@ -172,7 +172,7 @@ The generator streams tokens to the UI immediately, and the critic runs afterwar
 
 ### Memory: a rolling summary
 
-Conversation memory is a short LLM-written summary per conversation (`conversations` table), not the full transcript. The router's prompt stays small and its cost flat however long the chat runs. The summary is updated *after* the final answer is sent, so the user never waits for it. A conversation id that belongs to another user or collection silently starts a new conversation, so memory can't leak.
+Conversation memory is a short LLM-written summary per conversation (`conversations` table), not the full transcript. The router's prompt stays small and its cost flat however long the chat runs. The summary is updated *after* the final answer is sent, so the user never waits for it. A conversation id belonging to another user or collection starts a new conversation.
 
 ### Provider streaming
 
@@ -209,7 +209,7 @@ latency also requires replay through the serving cache in phase 7.
 
 ## Phase 7 · Reuse, isolation and observability
 
-A hit needs cosine similarity of at least 0.95, a matching collection and
+A hit needs cosine similarity of at least 0.95, a matching principal, collection and
 generation policy, and matching identifiers and capitalized terms by default.
 This favours precision. A changed article number can invert an answer even
 when the sentences are nearly identical. Follow-ups, degraded retrieval and
@@ -262,3 +262,72 @@ chunk change invalidates the fit. Missing axes are zero for tiny collections.
 
 Reduced motion and browsers without WebGL get a static SVG document and
 a keyboard-accessible two-axis projection with the same retrieval links.
+
+
+## Phase 10 · Operating the demo
+
+A public corpus is immutable through REST and MCP, even when a development
+caller shares the seeder’s account. Production guests can inspect the public
+documents and ask questions but cannot mint credentials, upload or delete.
+The API advertises write access so the browser can hide unavailable actions.
+Authorization is enforced again on the server. A private collection with the
+same slug cannot be promoted by a seed command. Anonymous MCP requests in
+production receive independent guest identities. A key provides continuity
+for multi-turn MCP clients.
+
+Corpus loading reuses ingestion jobs. A seeding worker claims only its own job
+IDs and waits for running or delayed retries. A source digest catches changed
+files. A missing document or failed job stops the run so partial ingestion
+cannot silently lower the evaluation score.
+
+### When to split up Postgres
+
+Postgres currently lets a single transaction publish chunks and invalidate old
+cache entries. A separate vector service would require coordinating updates,
+retries and deletion across two stores. Track filtered recall, index memory,
+write amplification and tail latency under concurrent ingestion. If the vector
+workload disrupts ordinary queries even with tuning and partitioning, test
+Qdrant for independent scaling and filtering or Pinecone for managed operations.
+Keep Postgres as the owner of permissions and document versions.
+
+### Concurrent updates
+
+Migration 0005 adds a content revision to each collection. A change increments
+the revision and clears the cache in one transaction. A late generator takes
+a shared row lock and checks its original revision before inserting. An old
+answer cannot refill a newly cleared cache. The lock lasts only for the write,
+so ingestion can proceed while a model is generating.
+
+### Explicit section references
+
+A full-corpus MCP test exposed a gap that small upload fixtures hid. The body
+of Article 21 describes personal liberty without repeating its number. Other
+articles mention the word “article” many times. Searching body text alone
+could therefore put an unrelated provision first.
+
+Migration 0006 derives a numbered reference from the final heading and indexes
+it with the collection ID. Keyword search includes exact heading matches even
+when the body contains none of the search terms. Hybrid search preserves them
+as a priority tier after fusion and reranking. The original scores remain
+available within each tier. The vector-only baseline is unchanged. Direct
+references can be ambiguous across documents, so use a document filter when
+several documents share the same numbering scheme. The offline extractor
+abstains on a missing numbered heading instead of citing a stray mention.
+
+### Latency and cost
+
+On a cache miss, reuse the question vector when the router leaves the query
+unchanged. Rewrites and subqueries need their own embeddings. A cache hit
+skips generation and critique. The post-answer conversation summary still
+uses the LLM. The user-facing ledger ends at the answer, so compare it with
+provider billing before projecting operating costs. The stats endpoint reports
+the difference between cached and uncached medians. Traffic composition can
+bias that comparison. Use paired replay for a controlled experiment.
+
+### Next engineering work
+
+- Pin URL fetches to validated addresses and enforce outbound network policy.
+- Move quotas to a shared atomic store when adding API workers. Add trace
+  retention limits and an authenticated per-tenant evaluation catalog.
+- Evaluate a true BM25 extension and multilingual questions with independent
+  human labels. Keep the baseline and experimental configurations reproducible.

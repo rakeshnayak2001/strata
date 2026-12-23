@@ -70,6 +70,7 @@ class Retriever:
         mode: RetrievalMode = "hybrid_rerank",
         filters: RetrievalFilters | None = None,
         dedupe: bool = True,
+        query_vector: list[float] | None = None,
     ) -> RetrievalResult:
         if mode != "bm25" and collection.embedding_model != self.embedder.model:
             raise EmbeddingMismatchError(
@@ -88,7 +89,10 @@ class Retriever:
                 timings[name] = round((time.perf_counter() - started) * 1000, 1)
 
         async def run_vector() -> list[RetrievedChunk]:
-            vector = await timed("embed", lambda: self.embedder.embed_query(query))
+            if query_vector is None:
+                vector = await timed("embed", lambda: self.embedder.embed_query(query))
+            else:
+                vector = query_vector
             result.query_vector = vector
             async with self.sessionmaker() as session:
                 return await timed(
@@ -116,6 +120,11 @@ class Retriever:
                 candidates = await timed("rerank", lambda: self._rerank(query, candidates))
             except ProviderError:
                 result.degraded.append("rerank")
+
+        # Preserve exact section lookups across fusion and cross-encoder scoring.
+        # Python's stable sort keeps the learned order within each tier.
+        if any(c.signals.get("heading_match") for c in candidates):
+            candidates.sort(key=lambda c: not c.signals.get("heading_match"))
 
         if dedupe:
             drop = near_duplicate_indexes([c.content for c in candidates])

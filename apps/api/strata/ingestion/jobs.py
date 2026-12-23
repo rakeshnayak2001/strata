@@ -16,7 +16,7 @@ import uuid
 from datetime import timedelta
 from typing import Any, Literal
 
-from sqlalchemy import func, or_, select, text, update
+from sqlalchemy import func, or_, select, text, true, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from strata.db.models import Job
@@ -75,11 +75,12 @@ async def enqueue(
     return job
 
 
-async def claim(session: AsyncSession) -> Job | None:
+async def claim(session: AsyncSession, *, job_ids: set[uuid.UUID] | None = None) -> Job | None:
     """Atomically take the oldest runnable job. Caller commits."""
     now = func.now()
     candidate = (
         select(Job.id)
+        .where(Job.id.in_(job_ids) if job_ids is not None else true())
         .where(
             or_(
                 (Job.status == "queued") & (Job.run_after <= now),

@@ -134,7 +134,9 @@ async def cache_study(embedder: EmbeddingProvider, pairs_path: Path) -> dict[str
     same = sorted(sim for sim, s, _ in scored if s)
     different = sorted(sim for sim, s, _ in scored if not s)
     safe = [r for r in rows if r["guarded"]["false_hits"] == 0]
-    best = max(safe, key=lambda r: (r["guarded"]["hit_rate_on_paraphrases"], r["threshold"]))
+    best = max(
+        safe, default=None, key=lambda r: (r["guarded"]["hit_rate_on_paraphrases"], r["threshold"])
+    )
     return {
         "pairs": len(pairs),
         "paraphrase_pairs": len(same),
@@ -142,7 +144,7 @@ async def cache_study(embedder: EmbeddingProvider, pairs_path: Path) -> dict[str
         "paraphrase_similarity_min": round(same[0], 4) if same else None,
         "near_miss_similarity_max": round(different[-1], 4) if different else None,
         "near_misses_caught_by_guard": sum(1 for _, s, keys in scored if not s and not keys),
-        "recommended_threshold": best["threshold"],
+        "recommended_threshold": best["threshold"] if best else None,
         "thresholds": rows,
     }
 
@@ -294,8 +296,11 @@ def render_markdown(data: dict[str, Any]) -> str:
             )
         lines += [
             "",
-            f"Recommended threshold (best hit rate with zero false hits, guard on): "
-            f"**{cache['recommended_threshold']:.2f}**.",
+            (
+                f"Best zero-false-hit threshold on this set: {cache['recommended_threshold']:.2f}."
+                if cache["recommended_threshold"] is not None
+                else "Every tested threshold produced false hits."
+            ),
         ]
         if "lookup" in cache:
             lookup_stats = cache["lookup"]

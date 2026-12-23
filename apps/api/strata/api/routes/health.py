@@ -10,9 +10,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Response, status
+from fastapi import APIRouter, Depends, Response, status
 
 from strata import __version__
+from strata.api.auth import Principal, get_principal
 from strata.config import get_settings
 from strata.db.session import check_database
 from strata.providers.factory import build_embeddings, build_llm, resolve_embedding_provider
@@ -52,3 +53,8 @@ async def readyz(response: Response) -> dict[str, Any]:
     if not ready:
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
     return {"status": "ready" if ready else "degraded", "checks": checks}
+
+
+@router.get("/capabilities")
+async def capabilities(principal: Principal = Depends(get_principal)) -> dict[str, bool]:
+    return {"can_write": principal.can_write(get_settings())}

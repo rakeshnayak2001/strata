@@ -151,6 +151,9 @@ async def delete_document(
     document = await session.get(Document, document_id)
     if document is None or document.user_id != principal.user_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "document not found")
+    collection = await session.get(Collection, document.collection_id)
+    if collection is None or collection.is_public:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "this collection is read-only")
     await session.delete(document)  # chunks and jobs cascade
     await invalidate_collection(session, document.collection_id)  # answers may cite it
     await session.commit()
