@@ -59,3 +59,29 @@ Validate the bearer credential, scope queries by principal, and enforce public r
 ### 15. What would you change at scale?
 
 Move rate limits into an atomic shared store, separate ingestion workers, bound trace retention and fit projections in background jobs. Add multilingual and adversarial cases, independent human labels and a judge from a second model family.
+
+## Voice
+
+### 16. Why does voice reuse the agent instead of using a speech-to-speech model?
+
+The product's claim is that answers are checked. A speech-to-speech model produces the answer as sound, so there is nothing to check before it is heard. Turning speech into text first means a spoken question gets the same retrieval, critic, cache, memory, trace and evals as a typed one, and a fix to one fixes both. The price is latency.
+
+### 17. How do you make sure nothing unverified is spoken?
+
+The rule is per sentence. An answer can be "grounded" at 80%, which is fine on screen beside a badge but not aloud. If every claim passed and the answer is short, its own sentences are read. Otherwise the model writes two or three, and each is checked against its cited passages again, after plain code has checked that every number appears there. Failures are dropped. If nothing is left, it says so.
+
+### 18. How do interruptions work?
+
+Silence the speaker in the browser first, since seconds of audio may be queued there. Then the server cancels the turn, which is one asyncio task, and waits for it to stop before sending anything else. Late audio carries an old turn's id and is dropped. The interrupted question stays in memory, so a follow-up still makes sense.
+
+### 19. How does it know the user started talking?
+
+By level: well above the noise floor for 250 ms. Echo cancellation removes the answer's own sound, and the threshold is higher while it plays. A small voice-activity model would cope better with loud rooms. Level alone is good enough for a decision that is cheap to get wrong, and what was said is still up to speech-to-text.
+
+### 20. Where does the delay come from, and what would you do about it?
+
+Mostly the agent: several model calls in a row. Speech adds the end of transcription, the spoken version and the first sentence of synthesis, each a span in the trace. Next steps are a faster model for the router and critic, a streaming speech-to-text provider, and starting retrieval on the interim transcript, to be thrown away if the final one differs. Speaking before the critic has finished is the fastest option and the one I ruled out.
+
+### 21. How did you evaluate it?
+
+Word error rate and legal-term recall, clean and with noise. Then the number that matters more: retrieval on the transcripts against retrieval on the same questions typed, since a wrong word only costs something if it changes what is found. Latency is measured through the real WebSocket at the speed of speech. The test voices are synthetic, with an Indian English accent. They can't show how real people and rooms behave, so recordings of real speakers are the next thing to add.
