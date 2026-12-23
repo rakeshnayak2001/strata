@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import math
+import re
 import threading
 from collections.abc import AsyncIterator, Iterator
 from typing import Any
@@ -22,6 +23,7 @@ INTERIM_EVERY_S = 0.8
 MIN_NEW_AUDIO_S = 0.5
 # An interim decode that already covered all but this much audio is the answer.
 REUSE_TAIL_S = 0.15
+MIN_CLAUSE_WORDS = 4  # shorter pieces sound clipped
 
 
 class WhisperSpeechToText(SpeechToText):
@@ -54,6 +56,9 @@ class WhisperSpeechToText(SpeechToText):
                 samples(pcm),
                 language="en",
                 beam_size=1,
+                # No retries at higher temperatures: they can turn half a second
+                # into ten, and a doubtful transcript is shown to the user anyway.
+                temperature=0.0,
                 # Silero VAD drops silence and steady noise, where Whisper
                 # otherwise invents phrases like "Thanks for watching".
                 vad_filter=True,
@@ -129,13 +134,27 @@ class PiperTextToSpeech(TextToSpeech):
                 self.sample_rate = int(self._piper.config.sample_rate)
             return self._piper
 
+    @staticmethod
+    def _clauses(text: str) -> list[str]:
+        """Piper returns nothing until a whole input is done, and legal sentences
+        are long. Feeding it clause by clause lets the first words play while the
+        rest is synthesised."""
+        clauses: list[str] = []
+        for part in re.split(r"(?<=[,;:])\s+", text):
+            if clauses and len(clauses[-1].split()) < MIN_CLAUSE_WORDS:
+                clauses[-1] += f" {part}"
+            else:
+                clauses.append(part)
+        return clauses
+
     def _chunks(self, text: str) -> Iterator[bytes]:
         from piper_tts import SynthesisConfig
 
         piper = self.load()
         speaker = piper.config.speaker_id_map.get(self._speaker) if self._speaker else None
-        for chunk in piper.synthesize(text, SynthesisConfig(speaker_id=speaker)):
-            yield chunk.audio_int16_bytes
+        for clause in self._clauses(text):
+            for chunk in piper.synthesize(clause, SynthesisConfig(speaker_id=speaker)):
+                yield chunk.audio_int16_bytes
 
     async def synthesize(self, text: str) -> AsyncIterator[bytes]:
         chunks = self._chunks(text)

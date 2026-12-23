@@ -18,7 +18,7 @@ from strata.providers.types import ProviderError
 from strata.voice.base import SAMPLE_RATE, Transcript, from_wav, loudest_level, to_wav
 from strata.voice.providers.deepgram import DeepgramSpeechToText, DeepgramTextToSpeech
 from strata.voice.providers.gateway import GatewaySpeechToText, GatewayTextToSpeech
-from strata.voice.providers.local import WhisperSpeechToText
+from strata.voice.providers.local import PiperTextToSpeech, WhisperSpeechToText
 
 
 async def frames(*chunks: bytes) -> AsyncIterator[bytes]:
@@ -179,3 +179,14 @@ async def test_whisper_shows_interim_text_and_finishes_with_all_the_audio(
     assert len(transcripts) > 1
     assert not any(t.final for t in transcripts[:-1])
     assert transcripts[-1].final and decoded[-1] == SAMPLE_RATE * 2 * 2
+
+
+def test_long_sentences_are_synthesised_clause_by_clause() -> None:
+    sentence = (
+        "According to Article 22, every person who is arrested, and detained in custody, "
+        "shall be produced before a magistrate: within twenty-four hours."
+    )
+    clauses = PiperTextToSpeech._clauses(sentence)
+    assert clauses[0] == "According to Article 22,"
+    assert " ".join(clauses) == sentence
+    assert PiperTextToSpeech._clauses("Yes, no person shall.") == ["Yes, no person shall."]

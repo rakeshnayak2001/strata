@@ -77,7 +77,7 @@ def test_latency_ignores_cached_and_failed_turns() -> None:
         {"error": "provider"},
     ]
     summary = summarise_latency(rows)
-    assert (summary["turns"], summary["failed"]) == (1, 2)
+    assert (summary["turns"], summary["cached"], summary["failed"]) == (1, 1, 1)
     assert summary["first_audio_ms"]["p50"] == 1000
     run = {"label": "test", "generated_at": "2026-12-23T00:00:00", "summary": summary}
     assert "**first audio** | 1000" in render_markdown({"latency": {"test": run}})
