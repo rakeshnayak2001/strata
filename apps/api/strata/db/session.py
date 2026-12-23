@@ -15,9 +15,9 @@ from strata.config import get_settings
 
 
 def uses_transaction_pooler(url: str) -> bool:
-    """Supabase's transaction-mode pooler (Supavisor, port 6543) can't keep
-    prepared statements or LISTEN across transactions."""
-    return ":6543/" in url
+    """A transaction-mode pooler (Supabase's port 6543, Neon's `-pooler` hosts)
+    can't keep prepared statements or LISTEN across transactions."""
+    return ":6543/" in url or "-pooler." in url
 
 
 @lru_cache

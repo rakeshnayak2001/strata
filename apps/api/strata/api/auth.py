@@ -81,14 +81,22 @@ async def authenticate(authorization: str | None, settings: Settings) -> Princip
         raise AuthError("invalid or expired token") from exc
 
 
+async def resolve_principal(
+    authorization: str | None, guest_session: str | None, settings: Settings
+) -> Principal:
+    principal = await authenticate(authorization, settings)
+    if principal.anonymous and settings.env == "prod":
+        # Separate browser sessions even though the corpus is public.
+        session = guest_session or uuid.uuid4().hex
+        return Principal(uuid.uuid5(settings.demo_user_id, session), anonymous=True)
+    return principal
+
+
 async def get_principal(request: Request, settings: Settings = Depends(get_settings)) -> Principal:
     try:
-        principal = await authenticate(request.headers.get("authorization"), settings)
-        if principal.anonymous and settings.env == "prod":
-            # Separate browser sessions even though the corpus is public.
-            session = request.headers.get("x-strata-session") or uuid.uuid4().hex
-            return Principal(uuid.uuid5(settings.demo_user_id, session), anonymous=True)
-        return principal
+        return await resolve_principal(
+            request.headers.get("authorization"), request.headers.get("x-strata-session"), settings
+        )
     except AuthError as exc:
         raise HTTPException(
             status.HTTP_401_UNAUTHORIZED, str(exc), headers={"WWW-Authenticate": "Bearer"}

@@ -15,7 +15,16 @@ import re
 
 from pydantic import BaseModel
 
-from strata.agent.schemas import ABSTAIN_ANSWER, ClaimVerdict, Critique, Plan, RouteDecision
+from strata.agent.schemas import (
+    ABSTAIN_ANSWER,
+    ClaimVerdict,
+    Critique,
+    Plan,
+    RouteDecision,
+    SpokenCheck,
+    SpokenDraft,
+    SpokenDraftSentence,
+)
 from strata.ingestion.chunkers import split_sentences
 from strata.providers.types import Message
 from strata.retrieval.terms import numbered_references
@@ -100,6 +109,28 @@ def _critique(answer: str, context: str) -> Critique:
     return Critique(claims=claims, refined_query=None)
 
 
+def _spoken_draft(answer: str) -> SpokenDraft:
+    """The answer's own cited sentences: extraction can't add anything."""
+    sentences = []
+    for sentence in split_sentences(answer):
+        cited = [int(n) for n in re.findall(r"\[(\d+)\]", sentence)]
+        text = re.sub(r"\s*\[\d+\]", "", sentence)
+        sentences.append(SpokenDraftSentence(text=text, citations=cited))
+    return SpokenDraft(sentences=sentences[:3])
+
+
+def _spoken_check(sentences: str, context: str) -> SpokenCheck:
+    passages = _passages(context)
+    verdicts = []
+    for line in re.split(r"\n(?=\d+\. )", sentences):
+        text, _, cites = line.rpartition(" (cites ")
+        words = _content_words(re.sub(r"^\d+\. ", "", text))
+        cited = [int(n) for n in re.findall(r"\d+", cites)]
+        support = _content_words(" ".join(" ".join(passages.get(n, ("", ""))) for n in cited))
+        verdicts.append(bool(words) and len(words & support) / len(words) >= 0.6)
+    return SpokenCheck(supported=verdicts)
+
+
 def offline_brain(messages: list[Message], schema: type[BaseModel] | None) -> str | BaseModel:
     system = next((m.content for m in messages if m.role == "system"), "")
     user = next((m.content for m in reversed(messages) if m.role == "user"), "")
@@ -114,6 +145,10 @@ def offline_brain(messages: list[Message], schema: type[BaseModel] | None) -> st
         return _answer(question, _section(user, "CONTEXT"))
     if task == "critique":
         return _critique(_section(user, "ANSWER"), _section(user, "CONTEXT"))
+    if task == "spoken_draft":
+        return _spoken_draft(_section(user, "ANSWER"))
+    if task == "spoken_check":
+        return _spoken_check(_section(user, "SENTENCES"), _section(user, "CONTEXT"))
     if task == "small_talk":
         return "Hi! I'm Strata. Ask me anything about the documents in this collection."
     if task == "summarize":
