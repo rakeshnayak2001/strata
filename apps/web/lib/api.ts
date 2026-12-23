@@ -31,6 +31,7 @@ import type {
   Stats,
   TraceDetail,
   TraceSummary,
+  VoiceInfo,
 } from "@/lib/types";
 
 export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000").replace(
@@ -55,17 +56,23 @@ export function setTokenGetter(fn: TokenGetter) {
   getToken = fn;
 }
 
+/** Who the caller is: a signed-in user's token, or this tab's guest session. */
+export async function credentials(): Promise<{ token?: string; session?: string }> {
+  const token = await getToken();
+  if (token) return { token };
+  if (typeof window === "undefined") return {};
+  const key = "strata:guest";
+  const session = sessionStorage.getItem(key) ?? crypto.randomUUID();
+  sessionStorage.setItem(key, session);
+  return { session };
+}
+
 async function headers(extra?: HeadersInit, json = true): Promise<Headers> {
   const h = new Headers(extra);
   if (json && !h.has("Content-Type")) h.set("Content-Type", "application/json");
-  const token = await getToken();
+  const { token, session } = await credentials();
   if (token) h.set("Authorization", `Bearer ${token}`);
-  else if (typeof window !== "undefined") {
-    const key = "strata:guest";
-    const session = sessionStorage.getItem(key) ?? crypto.randomUUID();
-    sessionStorage.setItem(key, session);
-    h.set("X-Strata-Session", session);
-  }
+  else if (session) h.set("X-Strata-Session", session);
   return h;
 }
 
@@ -132,6 +139,7 @@ export type Health = { status: string; version: string };
 export const api = {
   capabilities: () => apiFetch<{ can_write: boolean }>("/capabilities"),
   health: () => apiFetch<Health>("/healthz"),
+  voice: () => apiFetch<VoiceInfo>("/voice"),
 
   // collections and documents
   collections: () => apiFetch<Collection[]>("/collections"),

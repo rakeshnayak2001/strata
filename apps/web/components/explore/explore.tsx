@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 
+import { StaticSpace } from "@/components/explore/static-space";
 import {
   Badge,
   Button,
@@ -180,50 +181,13 @@ function CollectionSpace() {
                 reducedMotion={false}
               />
             ) : (
-              <svg
-                role="group"
-                aria-label="Static PCA projection"
-                viewBox="-1.35 -1.35 2.7 2.7"
-                className="size-full"
-              >
-                {data.points
-                  .filter((p) => !hidden.has(p.doc))
-                  .map((p) => {
-                    const hit = query?.hits.some((h) => h.chunk_id === p.chunk_id);
-                    return (
-                      <g key={p.chunk_id}>
-                        {hit && query?.point && (
-                          <line
-                            x1={query.point.x}
-                            y1={-query.point.y}
-                            x2={p.x}
-                            y2={-p.y}
-                            stroke="#e0a85a"
-                            strokeWidth={0.004}
-                          />
-                        )}
-                        <circle
-                          cx={p.x}
-                          cy={-p.y}
-                          r={hit || selected === p.chunk_id ? 0.026 : 0.012}
-                          fill={hit ? "#e0a85a" : docColor(p.doc)}
-                          role="button"
-                          aria-label={p.heading ?? "Chunk " + p.ordinal}
-                          tabIndex={0}
-                          onClick={() => setSelected(p.chunk_id)}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter" || e.key === " ") setSelected(p.chunk_id);
-                          }}
-                        >
-                          <title>{p.heading}</title>
-                        </circle>
-                      </g>
-                    );
-                  })}
-                {query?.point && (
-                  <circle cx={query.point.x} cy={-query.point.y} r={0.035} fill="white" />
-                )}
-              </svg>
+              <StaticSpace
+                projection={data}
+                query={query}
+                hiddenDocs={hidden}
+                selected={selected}
+                onSelect={setSelected}
+              />
             )
           ) : projection.isLoading ? (
             <div className="flex size-full items-center justify-center">
