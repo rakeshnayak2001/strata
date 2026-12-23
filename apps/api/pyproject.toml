@@ -89,7 +89,7 @@ plugins = ["pydantic.mypy"]
 exclude = ["strata/db/migrations/"]
 
 [[tool.mypy.overrides]]
-module = ["pgvector.*", "sentence_transformers.*", "faster_whisper.*", "piper_tts.*", "huggingface_hub.*", "onnxruntime.*", "groq.*", "asyncpg.*", "pymupdf.*"]
+module = ["pgvector.*", "sentence_transformers.*", "faster_whisper.*", "piper_tts.*", "huggingface_hub.*", "onnxruntime.*", "tokenizers.*", "groq.*", "asyncpg.*", "pymupdf.*"]
 follow_imports = "skip"
 ignore_missing_imports = true
 
