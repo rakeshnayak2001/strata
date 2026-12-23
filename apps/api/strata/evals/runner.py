@@ -111,7 +111,13 @@ def git_sha() -> str | None:
     except (OSError, subprocess.CalledProcessError):
         return None
     sha = out.stdout.strip()
-    return f"{sha}-dirty" if sha and status.stdout.strip() else sha or None
+    # Shortened so the marked version still fits the 40-character column.
+    return f"{sha[:12]}-dirty" if sha and status.stdout.strip() else sha or None
+
+
+def short_sha(sha: str | None) -> str:
+    """For reports. Keeps the "-dirty" mark, which plain slicing would hide."""
+    return "unknown" if not sha else sha if sha.endswith("-dirty") else sha[:10]
 
 
 def _retrieved_view(chunks: list[RetrievedChunk], matches: list[set[str]]) -> list[dict[str, Any]]:
@@ -387,7 +393,7 @@ def write_report(run: RunResult, directory: Path = REPORTS_DIR) -> Path:
     lines = [
         f"# Eval report: `{run.config.name}` on `{run.dataset}`",
         "",
-        f"- Run id: `{run.run_id}`  ·  commit `{(run.git_sha or 'unknown')[:10]}`  ·  "
+        f"- Run id: `{run.run_id}`  ·  commit `{short_sha(run.git_sha)}`  ·  "
         f"{run.started_at:%Y-%m-%d %H:%M} UTC",
         f"- Collection: {run.collection['name']} (chunking: `{run.collection['chunk_strategy']}`)",
         "- Models: " + ", ".join(f"{k} `{v}`" for k, v in run.models.items()),
