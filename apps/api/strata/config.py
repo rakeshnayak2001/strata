@@ -15,8 +15,8 @@ from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 LLMProviderName = Literal["gemini", "groq", "openai", "anthropic", "gateway", "fake"]
-EmbeddingProviderName = Literal["gemini", "openai", "gateway", "local", "fake"]
-RerankerName = Literal["local", "cohere", "jina", "gateway", "none"]
+EmbeddingProviderName = Literal["gemini", "openai", "gateway", "local", "onnx", "fake"]
+RerankerName = Literal["local", "onnx", "cohere", "jina", "gateway", "none"]
 SpeechProviderName = Literal["local", "deepgram", "gateway", "fake"]
 
 # pgvector's HNSW index needs a fixed-width column, so every embedding model we
@@ -51,6 +51,9 @@ class Settings(BaseSettings):
     embedding_provider: EmbeddingProviderName | None = None
     embedding_model: str | None = None
     embedding_batch_size: int = 64
+
+    # Keep local model files here instead of in the Hugging Face cache.
+    models_dir: str | None = None
 
     # --- Provider credentials --------------------------------------------------
     gemini_api_key: SecretStr | None = None

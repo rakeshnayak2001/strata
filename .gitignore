@@ -18,6 +18,8 @@ htmlcov/
 # Copied in by apps/api/vercel-build.sh
 apps/api/data/
 apps/api/evals/
+apps/api/models/
+apps/api/vendor/
 
 # Node / Next.js
 node_modules/

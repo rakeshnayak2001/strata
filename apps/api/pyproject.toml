@@ -69,7 +69,7 @@ packages = ["strata"]
 
 # Deploying the API to Vercel, see docs/DEPLOY.md.
 [tool.vercel]
-entrypoint = "strata.api.main:app"
+entrypoint = "vercel_app:app"
 
 [tool.vercel.scripts]
 build = "sh vercel-build.sh"
@@ -89,7 +89,7 @@ plugins = ["pydantic.mypy"]
 exclude = ["strata/db/migrations/"]
 
 [[tool.mypy.overrides]]
-module = ["pgvector.*", "sentence_transformers.*", "faster_whisper.*", "piper_tts.*", "huggingface_hub.*", "groq.*", "asyncpg.*", "pymupdf.*"]
+module = ["pgvector.*", "sentence_transformers.*", "faster_whisper.*", "piper_tts.*", "huggingface_hub.*", "onnxruntime.*", "tokenizers.*", "groq.*", "asyncpg.*", "pymupdf.*"]
 follow_imports = "skip"
 ignore_missing_imports = true
 

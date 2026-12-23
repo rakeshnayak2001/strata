@@ -1,0 +1,904 @@
+{
+  "speech": {
+    "generated_at": "2026-12-23T19:02:01.932839+00:00",
+    "git_sha": "80c30b23fb",
+    "stt": "local/base.en",
+    "models": {
+      "embedder": "BAAI/bge-base-en-v1.5",
+      "reranker": "cross-encoder/ms-marco-MiniLM-L-6-v2"
+    },
+    "clips": {
+      "source": "synthetic",
+      "description": "Piper en_GB-vctk-medium, VCTK speakers with an Indian accent",
+      "count": 50,
+      "speakers": 3
+    },
+    "transcription": {
+      "clean": {
+        "clips": 50,
+        "words": 453,
+        "wer": 0.0508,
+        "perfect": 0.66,
+        "legal_term_recall": 0.8939,
+        "legal_terms": 66,
+        "mistakes": [
+          {
+            "id": "art32",
+            "speaker": "p376",
+            "said": "What right does Article 32 give citizens?",
+            "heard": "What rate does Article 32 give citizens?",
+            "errors": 1
+          },
+          {
+            "id": "art19",
+            "speaker": "p248",
+            "said": "What freedoms are guaranteed under Article 19?",
+            "heard": "Work freedoms are guaranteed and the Article 19.",
+            "errors": 3
+          },
+          {
+            "id": "duty-environment",
+            "speaker": "p248",
+            "said": "What duty do citizens have towards the natural environment?",
+            "heard": "What do you do citizens have towards the natural environment?",
+            "errors": 2
+          },
+          {
+            "id": "ucc",
+            "speaker": "p251",
+            "said": "What does the Constitution say about a uniform civil code?",
+            "heard": "What does the Constitution say about the uniform civil code?",
+            "errors": 1
+          },
+          {
+            "id": "governor-appointment",
+            "speaker": "p251",
+            "said": "Who appoints the Governor of a State?",
+            "heard": "Who points the governor of a state?",
+            "errors": 1
+          },
+          {
+            "id": "president-pardon",
+            "speaker": "p376",
+            "said": "Can the President pardon a person convicted of an offence?",
+            "heard": "Can the president part in a person convicted of an offense?",
+            "errors": 2
+          },
+          {
+            "id": "governor-pardon",
+            "speaker": "p248",
+            "said": "Does a Governor have the power to grant pardons?",
+            "heard": "Does the governor have the power to grant pardons?",
+            "errors": 1
+          },
+          {
+            "id": "cag",
+            "speaker": "p251",
+            "said": "Who appoints the Comptroller and Auditor-General?",
+            "heard": "Who appoints the controller and auditor general?",
+            "errors": 1
+          },
+          {
+            "id": "finance-commission",
+            "speaker": "p376",
+            "said": "How often must a Finance Commission be constituted?",
+            "heard": "How often must the Finance Commission be constituted?",
+            "errors": 1
+          },
+          {
+            "id": "election-commission",
+            "speaker": "p248",
+            "said": "Which body controls the conduct of elections to Parliament and state legislatures?",
+            "heard": "Which party controls the conduct of elections to parliament and state legislatures?",
+            "errors": 1
+          },
+          {
+            "id": "panchayat-term",
+            "speaker": "p376",
+            "said": "How long does a Panchayat last?",
+            "heard": "How long does a Panchai last?",
+            "errors": 1
+          },
+          {
+            "id": "panchayat-women",
+            "speaker": "p248",
+            "said": "How many Panchayat seats are reserved for women?",
+            "heard": "How many pentide seats are reserved for women?",
+            "errors": 1
+          },
+          {
+            "id": "new-states",
+            "speaker": "p248",
+            "said": "Who can create a new State or change State boundaries?",
+            "heard": "Who can create a new state or chain state boundaries?",
+            "errors": 1
+          },
+          {
+            "id": "multi-pardon",
+            "speaker": "p248",
+            "said": "How do the pardoning powers of the President and a Governor differ?",
+            "heard": "How do the pardoning powers of the President and the Governor differ?",
+            "errors": 1
+          },
+          {
+            "id": "multi-terms",
+            "speaker": "p251",
+            "said": "Compare the terms of the House of the People and a Panchayat.",
+            "heard": "Compare the terms of the house of the people and up in triad.",
+            "errors": 3
+          },
+          {
+            "id": "oos-gst-rate",
+            "speaker": "p376",
+            "said": "What is the GST rate on gold jewellery?",
+            "heard": "What is the GSD rate on gold jewelry?",
+            "errors": 1
+          },
+          {
+            "id": "oos-capital",
+            "speaker": "p251",
+            "said": "What is the capital of Odisha?",
+            "heard": "What is the capital of Adisha?",
+            "errors": 1
+          }
+        ]
+      },
+      "with noise (10 dB SNR)": {
+        "clips": 50,
+        "words": 453,
+        "wer": 0.1038,
+        "perfect": 0.6,
+        "legal_term_recall": 0.8333,
+        "legal_terms": 66,
+        "mistakes": [
+          {
+            "id": "vp-election",
+            "speaker": "p251",
+            "said": "Who elects the Vice-President?",
+            "heard": "To elect the Vice President.",
+            "errors": 2
+          },
+          {
+            "id": "arrest-24h",
+            "speaker": "p251",
+            "said": "Within how many hours must an arrested person be produced before a magistrate?",
+            "heard": "Within how many hours must an arrested person be produced before a major street?",
+            "errors": 2
+          },
+          {
+            "id": "art32",
+            "speaker": "p376",
+            "said": "What right does Article 32 give citizens?",
+            "heard": "What rate does Article 32 give citizens?",
+            "errors": 1
+          },
+          {
+            "id": "duty-environment",
+            "speaker": "p248",
+            "said": "What duty do citizens have towards the natural environment?",
+            "heard": "What do you think these citizens have towards the natural environment?",
+            "errors": 4
+          },
+          {
+            "id": "ucc",
+            "speaker": "p251",
+            "said": "What does the Constitution say about a uniform civil code?",
+            "heard": "What does the Constitution say about the uniformed civil code?",
+            "errors": 2
+          },
+          {
+            "id": "lok-sabha-term",
+            "speaker": "p376",
+            "said": "How long does the House of the People last?",
+            "heard": "How long does the House of the People ask?",
+            "errors": 1
+          },
+          {
+            "id": "sc-appointment",
+            "speaker": "p251",
+            "said": "Who appoints judges of the Supreme Court?",
+            "heard": "Who points judges at the Supreme Court?",
+            "errors": 2
+          },
+          {
+            "id": "governor-appointment",
+            "speaker": "p251",
+            "said": "Who appoints the Governor of a State?",
+            "heard": "Two points to the governor of the state.",
+            "errors": 4
+          },
+          {
+            "id": "president-pardon",
+            "speaker": "p376",
+            "said": "Can the President pardon a person convicted of an offence?",
+            "heard": "Can the president part in a person convicted of an offense?",
+            "errors": 2
+          },
+          {
+            "id": "governor-pardon",
+            "speaker": "p248",
+            "said": "Does a Governor have the power to grant pardons?",
+            "heard": "Is the governor have the powers to grant pardons?",
+            "errors": 3
+          },
+          {
+            "id": "cag",
+            "speaker": "p251",
+            "said": "Who appoints the Comptroller and Auditor-General?",
+            "heard": "Two appoints the controller and order to general.",
+            "errors": 4
+          },
+          {
+            "id": "finance-commission",
+            "speaker": "p376",
+            "said": "How often must a Finance Commission be constituted?",
+            "heard": "How often must the Finance Commission be constituted?",
+            "errors": 1
+          },
+          {
+            "id": "election-commission",
+            "speaker": "p248",
+            "said": "Which body controls the conduct of elections to Parliament and state legislatures?",
+            "heard": "Which party controls the conduct of elections to parliament and state legislatures?",
+            "errors": 1
+          },
+          {
+            "id": "panchayat-term",
+            "speaker": "p376",
+            "said": "How long does a Panchayat last?",
+            "heard": "How long does a retired last?",
+            "errors": 1
+          },
+          {
+            "id": "panchayat-women",
+            "speaker": "p248",
+            "said": "How many Panchayat seats are reserved for women?",
+            "heard": "How many contract seats are reserved for women?",
+            "errors": 1
+          },
+          {
+            "id": "multi-retirement",
+            "speaker": "p376",
+            "said": "Compare the retirement ages of Supreme Court and High Court judges.",
+            "heard": "Compare the retirement aid as a Supreme Court and High Court judges.",
+            "errors": 3
+          },
+          {
+            "id": "multi-pardon",
+            "speaker": "p248",
+            "said": "How do the pardoning powers of the President and a Governor differ?",
+            "heard": "Hi to the Department of the House of the President and the Governor different.",
+            "errors": 8
+          },
+          {
+            "id": "multi-terms",
+            "speaker": "p251",
+            "said": "Compare the terms of the House of the People and a Panchayat.",
+            "heard": "Compare the terms of the house of the people and up in China.",
+            "errors": 3
+          },
+          {
+            "id": "oos-gst-rate",
+            "speaker": "p376",
+            "said": "What is the GST rate on gold jewellery?",
+            "heard": "What is the GSD rate on gold jewelry?",
+            "errors": 1
+          },
+          {
+            "id": "oos-capital",
+            "speaker": "p251",
+            "said": "What is the capital of Odisha?",
+            "heard": "What is the capital of Adisha?",
+            "errors": 1
+          }
+        ]
+      }
+    },
+    "retrieval": {
+      "typed": {
+        "n_answerable": 47,
+        "hit@1": 0.9362,
+        "hit@k": 0.9787,
+        "recall@k": 0.9787,
+        "mrr": 0.9574,
+        "k": 5
+      },
+      "spoken, clean": {
+        "n_answerable": 47,
+        "hit@1": 0.9362,
+        "hit@k": 0.9787,
+        "recall@k": 0.9787,
+        "mrr": 0.9574,
+        "k": 5
+      },
+      "spoken, with noise (10 dB SNR)": {
+        "n_answerable": 47,
+        "hit@1": 0.8298,
+        "hit@k": 0.9362,
+        "recall@k": 0.9362,
+        "mrr": 0.8794,
+        "k": 5
+      }
+    }
+  },
+  "latency": {
+    "local speech and retrieval on 2 vCPUs, no language model": {
+      "generated_at": "2026-12-23T19:09:01.683638+00:00",
+      "git_sha": "cf682bd5d8",
+      "label": "local speech and retrieval on 2 vCPUs, no language model",
+      "summary": {
+        "turns": 50,
+        "cached": 0,
+        "failed": 0,
+        "transcript_ms": {
+          "p50": 541,
+          "p95": 734
+        },
+        "answer_ms": {
+          "p50": 2317,
+          "p95": 3821
+        },
+        "spoken_ms": {
+          "p50": 2319,
+          "p95": 3822
+        },
+        "first_audio_ms": {
+          "p50": 2446,
+          "p95": 3978
+        }
+      },
+      "turns": [
+        {
+          "id": "pres-term",
+          "transcript_ms": 462.3,
+          "text": "How long is the President's term of office?",
+          "answer_ms": 2485.4,
+          "status": "answered",
+          "cache_hit": false,
+          "spoken_ms": 2486.7,
+          "spoken_kind": "rewritten",
+          "first_audio_ms": 2630.7
+        },
+        {
+          "id": "vp-election",
+          "transcript_ms": 464.9,
+          "text": "Who elects the Vice President?",
+          "answer_ms": 1714.9,
+          "status": "answered",
+          "cache_hit": false,
+          "spoken_ms": 1716.1,
+          "spoken_kind": "rewritten",
+          "first_audio_ms": 1846.1
+        },
+        {
+          "id": "double-jeopardy",
+          "transcript_ms": 602.6,
+          "text": "Can a person be prosecuted and punished twice for the same offense?",
+          "answer_ms": 3959.7,
+          "status": "answered",
+          "cache_hit": false,
+          "spoken_ms": 3960.8,
+          "spoken_kind": "rewritten",
+          "first_audio_ms": 4081.7
+        },
+        {
+          "id": "self-incrimination",
+          "transcript_ms": 482.2,
+          "text": "Can an accused person be forced to testify against himself?",
+          "answer_ms": 2449.7,
+          "status": "answered",
+          "cache_hit": false,
+          "spoken_ms": 2454.7,
+          "spoken_kind": "rewritten",
+          "first_audio_ms": 2583.1
+        },
+        {
+          "id": "arrest-24h",
+          "transcript_ms": 582.9,
+          "text": "Within how many hours must an arrested person be produced before a magistrate?",
+          "answer_ms": 2432.5,
+          "status": "answered",
+          "cache_hit": false,
+          "spoken_ms": 2433.9,
+          "spoken_kind": "rewritten",
+          "first_audio_ms": 2560.5
+        },
+        {
+          "id": "untouchability",
+          "transcript_ms": 756.5,
+          "text": "Is untouchability legal in India?",
+          "answer_ms": 2436.2,
+          "status": "answered",
+          "cache_hit": false,
+          "spoken_ms": 2436.8,
+          "spoken_kind": "verbatim",
+          "first_audio_ms": 2566.1
+        },
+        {
+          "id": "child-labour",
+          "transcript_ms": 500.6,
+          "text": "Can children work in factories or mines?",
+          "answer_ms": 1616.3,
+          "status": "answered",
+          "cache_hit": false,
+          "spoken_ms": 1617.4,
+          "spoken_kind": "rewritten",
+          "first_audio_ms": 1749.8
+        },
+        {
+          "id": "education-age",
+          "transcript_ms": 734.0,
+          "text": "For which age group must the state provide free and compulsory education.",
+          "answer_ms": 3777.8,
+          "status": "answered",
+          "cache_hit": false,
+          "spoken_ms": 3778.2,
+          "spoken_kind": "verbatim",
+          "first_audio_ms": 3912.2
+        },
+        {
+          "id": "art32",
+          "transcript_ms": 488.7,
+          "text": "What rate does Article 32 give citizens?",
+          "answer_ms": 2158.6,
+          "status": "abstained",
+          "cache_hit": false,
+          "spoken_ms": 2158.8,
+          "spoken_kind": "declined",
+          "first_audio_ms": 2336.6
+        },
+        {
+          "id": "art19",
+          "transcript_ms": 484.6,
+          "text": "Work freedoms are guaranteed and the Article 19.",
+          "answer_ms": 3593.0,
+          "status": "answered",
+          "cache_hit": false,
+          "spoken_ms": 3594.3,
+          "spoken_kind": "rewritten",
+          "first_audio_ms": 3707.2
+        },
+        {
+          "id": "titles",
+          "transcript_ms": 413.9,
+          "text": "Can the state confer titles on people?",
+          "answer_ms": 2345.8,
+          "status": "answered",
+          "cache_hit": false,
+          "spoken_ms": 2346.9,
+          "spoken_kind": "rewritten",
+          "first_audio_ms": 2450.3
+        },
+        {
+          "id": "legal-aid",
+          "transcript_ms": 515.6,
+          "text": "Does the state have a duty to provide free legal aid?",
+          "answer_ms": 2326.1,
+          "status": "answered",
+          "cache_hit": false,
+          "spoken_ms": 2327.2,
+          "spoken_kind": "rewritten",
+          "first_audio_ms": 2466.0
+        },
+        {
+          "id": "duty-environment",
+          "transcript_ms": 668.5,
+          "text": "What do you do citizens have towards the natural environment?",
+          "answer_ms": 2014.3,
+          "status": "answered",
+          "cache_hit": false,
+          "spoken_ms": 2016.4,
+          "spoken_kind": "rewritten",
+          "first_audio_ms": 2162.7
+        },
+        {
+          "id": "ucc",
+          "transcript_ms": 557.0,
+          "text": "What does the Constitution say about the uniform civil code?",
+          "answer_ms": 2268.6,
+          "status": "answered",
+          "cache_hit": false,
+          "spoken_ms": 2269.7,
+          "spoken_kind": "rewritten",
+          "first_audio_ms": 2403.8
+        },
+        {
+          "id": "judiciary-separation",
+          "transcript_ms": 581.6,
+          "text": "Should the judiciary be separate from the executive?",
+          "answer_ms": 2154.2,
+          "status": "answered",
+          "cache_hit": false,
+          "spoken_ms": 2154.5,
+          "spoken_kind": "verbatim",
+          "first_audio_ms": 2278.4
+        },
+        {
+          "id": "monuments",
+          "transcript_ms": 475.1,
+          "text": "Who must protect monuments of national importance?",
+          "answer_ms": 1841.4,
+          "status": "answered",
+          "cache_hit": false,
+          "spoken_ms": 1842.8,
+          "spoken_kind": "rewritten",
+          "first_audio_ms": 1970.8
+        },
+        {
+          "id": "session-gap",
+          "transcript_ms": 486.8,
+          "text": "What is the maximum gap allowed between two sessions of parliament?",
+          "answer_ms": 2088.0,
+          "status": "answered",
+          "cache_hit": false,
+          "spoken_ms": 2088.9,
+          "spoken_kind": "rewritten",
+          "first_audio_ms": 2208.7
+        },
+        {
+          "id": "lok-sabha-term",
+          "transcript_ms": 722.6,
+          "text": "How long does the house of the people last?",
+          "answer_ms": 2308.8,
+          "status": "answered",
+          "cache_hit": false,
+          "spoken_ms": 2310.4,
+          "spoken_kind": "rewritten",
+          "first_audio_ms": 2442.0
+        },
+        {
+          "id": "rajya-sabha-size",
+          "transcript_ms": 577.7,
+          "text": "How many members make up the Council of States?",
+          "answer_ms": 2885.8,
+          "status": "answered",
+          "cache_hit": false,
+          "spoken_ms": 2887.0,
+          "spoken_kind": "rewritten",
+          "first_audio_ms": 2998.3
+        },
+        {
+          "id": "rs-min-age",
+          "transcript_ms": 639.0,
+          "text": "What is the minimum age to sit in the Council of States?",
+          "answer_ms": 3034.1,
+          "status": "answered",
+          "cache_hit": false,
+          "spoken_ms": 3036.2,
+          "spoken_kind": "rewritten",
+          "first_audio_ms": 3230.3
+        },
+        {
+          "id": "money-bill",
+          "transcript_ms": 499.2,
+          "text": "What makes a bill a money bill?",
+          "answer_ms": 1959.0,
+          "status": "answered",
+          "cache_hit": false,
+          "spoken_ms": 1960.9,
+          "spoken_kind": "rewritten",
+          "first_audio_ms": 2130.4
+        },
+        {
+          "id": "ordinance",
+          "transcript_ms": 557.5,
+          "text": "Can the president make laws when Parliament is not in session?",
+          "answer_ms": 2567.5,
+          "status": "answered",
+          "cache_hit": false,
+          "spoken_ms": 2568.7,
+          "spoken_kind": "rewritten",
+          "first_audio_ms": 2745.2
+        },
+        {
+          "id": "sc-appointment",
+          "transcript_ms": 598.7,
+          "text": "Who appoints judges of the Supreme Court?",
+          "answer_ms": 2215.4,
+          "status": "answered",
+          "cache_hit": false,
+          "spoken_ms": 2217.0,
+          "spoken_kind": "rewritten",
+          "first_audio_ms": 2393.5
+        },
+        {
+          "id": "sc-retirement",
+          "transcript_ms": 571.2,
+          "text": "At what age do Supreme Court judges retire?",
+          "answer_ms": 2060.4,
+          "status": "answered",
+          "cache_hit": false,
+          "spoken_ms": 2062.5,
+          "spoken_kind": "rewritten",
+          "first_audio_ms": 2245.3
+        },
+        {
+          "id": "hc-retirement",
+          "transcript_ms": 497.2,
+          "text": "What is the retirement age of a high court judge?",
+          "answer_ms": 1776.5,
+          "status": "answered",
+          "cache_hit": false,
+          "spoken_ms": 1777.7,
+          "spoken_kind": "rewritten",
+          "first_audio_ms": 1942.2
+        },
+        {
+          "id": "governor-appointment",
+          "transcript_ms": 477.3,
+          "text": "Who points the governor of a state?",
+          "answer_ms": 2219.8,
+          "status": "answered",
+          "cache_hit": false,
+          "spoken_ms": 2220.8,
+          "spoken_kind": "rewritten",
+          "first_audio_ms": 2402.8
+        },
+        {
+          "id": "president-pardon",
+          "transcript_ms": 554.1,
+          "text": "Can the president part in a person convicted of an offense?",
+          "answer_ms": 2397.2,
+          "status": "answered",
+          "cache_hit": false,
+          "spoken_ms": 2398.5,
+          "spoken_kind": "rewritten",
+          "first_audio_ms": 2535.3
+        },
+        {
+          "id": "governor-pardon",
+          "transcript_ms": 582.3,
+          "text": "Does the governor have the power to grant pardons?",
+          "answer_ms": 2188.9,
+          "status": "answered",
+          "cache_hit": false,
+          "spoken_ms": 2190.0,
+          "spoken_kind": "rewritten",
+          "first_audio_ms": 2365.2
+        },
+        {
+          "id": "cag",
+          "transcript_ms": 832.0,
+          "text": "Who appoints the controller and auditor general?",
+          "answer_ms": 3857.1,
+          "status": "answered",
+          "cache_hit": false,
+          "spoken_ms": 3858.7,
+          "spoken_kind": "rewritten",
+          "first_audio_ms": 4032.5
+        },
+        {
+          "id": "finance-commission",
+          "transcript_ms": 597.3,
+          "text": "How often must the Finance Commission be constituted?",
+          "answer_ms": 2349.0,
+          "status": "answered",
+          "cache_hit": false,
+          "spoken_ms": 2351.0,
+          "spoken_kind": "rewritten",
+          "first_audio_ms": 2509.2
+        },
+        {
+          "id": "election-commission",
+          "transcript_ms": 520.0,
+          "text": "Which party controls the conduct of elections to parliament and state legislatures?",
+          "answer_ms": 3950.7,
+          "status": "answered",
+          "cache_hit": false,
+          "spoken_ms": 3952.0,
+          "spoken_kind": "rewritten",
+          "first_audio_ms": 4128.1
+        },
+        {
+          "id": "voting-age",
+          "transcript_ms": 570.7,
+          "text": "What is the minimum voting age for elections to the House of the People?",
+          "answer_ms": 2799.0,
+          "status": "answered",
+          "cache_hit": false,
+          "spoken_ms": 2800.8,
+          "spoken_kind": "rewritten",
+          "first_audio_ms": 2994.3
+        },
+        {
+          "id": "official-language",
+          "transcript_ms": 595.3,
+          "text": "What is the official language of the union?",
+          "answer_ms": 2421.4,
+          "status": "answered",
+          "cache_hit": false,
+          "spoken_ms": 2425.1,
+          "spoken_kind": "rewritten",
+          "first_audio_ms": 2598.0
+        },
+        {
+          "id": "national-emergency",
+          "transcript_ms": 560.3,
+          "text": "On what grounds can a national emergency be declared?",
+          "answer_ms": 2233.3,
+          "status": "answered",
+          "cache_hit": false,
+          "spoken_ms": 2234.9,
+          "spoken_kind": "rewritten",
+          "first_audio_ms": 2404.2
+        },
+        {
+          "id": "presidents-rule",
+          "transcript_ms": 564.8,
+          "text": "What can the President do if a state's government cannot be carried on according to the Constitution?",
+          "answer_ms": 2699.3,
+          "status": "answered",
+          "cache_hit": false,
+          "spoken_ms": 2701.1,
+          "spoken_kind": "rewritten",
+          "first_audio_ms": 2875.3
+        },
+        {
+          "id": "financial-emergency",
+          "transcript_ms": 582.9,
+          "text": "When can a financial emergency be proclaimed?",
+          "answer_ms": 2173.0,
+          "status": "answered",
+          "cache_hit": false,
+          "spoken_ms": 2174.5,
+          "spoken_kind": "rewritten",
+          "first_audio_ms": 2341.4
+        },
+        {
+          "id": "amendment",
+          "transcript_ms": 672.6,
+          "text": "How can the Constitution be amended?",
+          "answer_ms": 2471.1,
+          "status": "answered",
+          "cache_hit": false,
+          "spoken_ms": 2472.9,
+          "spoken_kind": "rewritten",
+          "first_audio_ms": 2642.7
+        },
+        {
+          "id": "property",
+          "transcript_ms": 734.4,
+          "text": "Can the government take away someone's property?",
+          "answer_ms": 2239.5,
+          "status": "answered",
+          "cache_hit": false,
+          "spoken_ms": 2240.5,
+          "spoken_kind": "rewritten",
+          "first_audio_ms": 2385.4
+        },
+        {
+          "id": "panchayat-term",
+          "transcript_ms": 519.4,
+          "text": "How long does a Panchai last?",
+          "answer_ms": 1938.5,
+          "status": "abstained",
+          "cache_hit": false,
+          "spoken_ms": 1938.7,
+          "spoken_kind": "declined",
+          "first_audio_ms": 2119.3
+        },
+        {
+          "id": "panchayat-women",
+          "transcript_ms": 493.3,
+          "text": "How many pentide seats are reserved for women?",
+          "answer_ms": 2119.8,
+          "status": "answered",
+          "cache_hit": false,
+          "spoken_ms": 2121.0,
+          "spoken_kind": "rewritten",
+          "first_audio_ms": 2302.7
+        },
+        {
+          "id": "citizenship-commencement",
+          "transcript_ms": 425.1,
+          "text": "Who became a citizen of India when the Constitution came into force?",
+          "answer_ms": 1872.1,
+          "status": "answered",
+          "cache_hit": false,
+          "spoken_ms": 1873.6,
+          "spoken_kind": "rewritten",
+          "first_audio_ms": 1997.1
+        },
+        {
+          "id": "citizenship-law",
+          "transcript_ms": 470.9,
+          "text": "Can Parliament make laws about citizenship?",
+          "answer_ms": 2107.7,
+          "status": "answered",
+          "cache_hit": false,
+          "spoken_ms": 2108.8,
+          "spoken_kind": "rewritten",
+          "first_audio_ms": 2218.4
+        },
+        {
+          "id": "new-states",
+          "transcript_ms": 512.7,
+          "text": "Who can create a new state or chain state boundaries?",
+          "answer_ms": 2616.7,
+          "status": "answered",
+          "cache_hit": false,
+          "spoken_ms": 2616.7,
+          "spoken_kind": "rewritten",
+          "first_audio_ms": 2729.1
+        },
+        {
+          "id": "bharat",
+          "transcript_ms": 527.4,
+          "text": "What does Article 1 say about the name of the country?",
+          "answer_ms": 2401.7,
+          "status": "answered",
+          "cache_hit": false,
+          "spoken_ms": 2402.0,
+          "spoken_kind": "verbatim",
+          "first_audio_ms": 2506.5
+        },
+        {
+          "id": "multi-retirement",
+          "transcript_ms": 639.1,
+          "text": "Compare the retirement ages of Supreme Court and high court judges.",
+          "answer_ms": 3168.2,
+          "status": "answered",
+          "cache_hit": false,
+          "spoken_ms": 3169.4,
+          "spoken_kind": "rewritten",
+          "first_audio_ms": 3348.5
+        },
+        {
+          "id": "multi-pardon",
+          "transcript_ms": 322.2,
+          "text": "How do the pardoning powers of the President and the Governor differ?",
+          "answer_ms": 3084.8,
+          "status": "abstained",
+          "cache_hit": false,
+          "spoken_ms": 3085.0,
+          "spoken_kind": "declined",
+          "first_audio_ms": 3259.9
+        },
+        {
+          "id": "multi-terms",
+          "transcript_ms": 488.0,
+          "text": "Compare the terms of the house of the people and up in triad.",
+          "answer_ms": 2683.2,
+          "status": "answered",
+          "cache_hit": false,
+          "spoken_ms": 2684.3,
+          "spoken_kind": "rewritten",
+          "first_audio_ms": 2805.4
+        },
+        {
+          "id": "oos-gst-rate",
+          "transcript_ms": 282.2,
+          "text": "What is the GSD rate on gold jewelry?",
+          "answer_ms": 1309.3,
+          "status": "abstained",
+          "cache_hit": false,
+          "spoken_ms": 1309.3,
+          "spoken_kind": "declined",
+          "first_audio_ms": 1488.5
+        },
+        {
+          "id": "oos-election-winner",
+          "transcript_ms": 455.1,
+          "text": "Who won the most recent Lok Sabha election?",
+          "answer_ms": 1870.8,
+          "status": "answered",
+          "cache_hit": false,
+          "spoken_ms": 1872.1,
+          "spoken_kind": "rewritten",
+          "first_audio_ms": 2005.6
+        },
+        {
+          "id": "oos-capital",
+          "transcript_ms": 467.2,
+          "text": "What is the capital of Adisha?",
+          "answer_ms": 1484.0,
+          "status": "answered",
+          "cache_hit": false,
+          "spoken_ms": 1485.7,
+          "spoken_kind": "rewritten",
+          "first_audio_ms": 1668.6
+        }
+      ]
+    }
+  }
+}

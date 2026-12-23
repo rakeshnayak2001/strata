@@ -1,7 +1,12 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "build": {
+    "env": {
+      "VERCEL_SUPPORT_LARGE_FUNCTIONS": "1"
+    }
+  },
   "functions": {
-    "strata/api/main.py": {
+    "vercel_app.py": {
       "maxDuration": 300,
       "excludeFiles": "{tests/**,.venv/**}"
     }
