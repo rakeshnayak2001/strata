@@ -59,10 +59,15 @@ class AgentService:
         retrieval_mode: RetrievalMode = "hybrid_rerank",
         filters: RetrievalFilters | None = None,
         persist: bool = True,
+        state_sink: dict[str, Any] | None = None,
     ) -> AsyncIterator[dict[str, Any]]:
         """Yield agent events; the last one is `{"type": "answer", ...}`."""
         started = time.perf_counter()
-        conversation = await self._conversation(conversation_id, collection, user_id)
+        conversation = (
+            await self._conversation(conversation_id, collection, user_id)
+            if persist
+            else Conversation(id=uuid.uuid4(), user_id=user_id, collection_id=collection.id)
+        )
         inputs: AgentState = {
             "question": question,
             "summary": conversation.summary,
@@ -78,6 +83,8 @@ class AgentService:
                 else:
                     yield event
 
+            if state_sink is not None:
+                state_sink.update(state)
             answer = AgentAnswer(
                 answer=state["answer"],
                 status=state["status"],
@@ -102,7 +109,8 @@ class AgentService:
 
             # Memory is updated after the answer has been sent, so the summary
             # call adds no latency the user waits for.
-            await self._update_memory(conversation, question, answer.answer)
+            if persist:
+                await self._update_memory(conversation, question, answer.answer)
 
     async def ask(self, collection: Collection, question: str, **kwargs: Any) -> AgentAnswer:
         """Non-streaming convenience wrapper (MCP tool, evals)."""

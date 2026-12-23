@@ -8,8 +8,10 @@ a whole corpus, fine for the top 20-50 candidates. That's the classic
 retrieve-then-rerank split.
 
 Implementations:
-- `local`:  BAAI/bge-reranker-base via sentence-transformers (free, ~280M
-            params, CPU-friendly at this candidate count)
+- `local`:  cross-encoder/ms-marco-MiniLM-L-6-v2 via sentence-transformers
+            (free, 22M params). Any sentence-transformers CrossEncoder works,
+            e.g. RERANKER_MODEL=BAAI/bge-reranker-base for +0.01 MRR at ~7x the
+            CPU latency (evals/reports/reranker-*.md)
 - `cohere`, `jina`: hosted rerank APIs, if a key is configured
 - `none`:   keep the fused order
 """
@@ -69,7 +71,7 @@ class NoopReranker(Reranker):
 class CrossEncoderReranker(Reranker):
     name = "local"
 
-    def __init__(self, model: str = "BAAI/bge-reranker-base") -> None:
+    def __init__(self, model: str = "cross-encoder/ms-marco-MiniLM-L-6-v2") -> None:
         self.model = model
         self._encoder: Any = None
 
@@ -141,7 +143,9 @@ class JinaReranker(_HostedReranker):
 
 
 DEFAULT_MODELS: dict[RerankerName, str] = {
-    "local": "BAAI/bge-reranker-base",
+    # Measured on the golden set (evals/reports/reranker-*.md): MiniLM-L-6 is
+    # ~7x faster than bge-reranker-base on a 2-vCPU host for -0.01 MRR.
+    "local": "cross-encoder/ms-marco-MiniLM-L-6-v2",
     "cohere": "rerank-v3.5",
     "jina": "jina-reranker-v2-base-multilingual",
     "none": "none",

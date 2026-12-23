@@ -1,6 +1,8 @@
 # syntax=docker/dockerfile:1.7
-# Strata API image. Used by docker-compose locally and by the Hugging Face
-# Space / Render deployment.
+# Strata API image. Build from the repository root, so the image also gets the
+# demo corpus and the eval datasets/reports:
+#   docker build -f apps/api/Dockerfile -t strata-api .
+# Used by docker-compose locally and by the Hugging Face Space / Render deploys.
 FROM python:3.11-slim AS base
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -16,16 +18,21 @@ WORKDIR /app
 ARG EXTRAS="--extra local"
 
 # Dependencies first, for layer caching.
-COPY pyproject.toml uv.lock ./
+COPY apps/api/pyproject.toml apps/api/uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --no-install-project ${EXTRAS}
 
-COPY README.md alembic.ini ./
-COPY strata ./strata
+COPY apps/api/README.md apps/api/alembic.ini ./
+COPY apps/api/strata ./strata
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev ${EXTRAS}
 
-ENV PATH="/app/.venv/bin:$PATH"
+# Demo corpus (python -m strata.demo seed) and eval datasets/reports (/evals/*).
+COPY data/demo ./data/demo
+COPY evals ./evals
+
+ENV PATH="/app/.venv/bin:$PATH" \
+    STRATA_ROOT=/app
 EXPOSE 8000
 
 # Apply migrations, then serve. PORT is set by Render / HF Spaces.
