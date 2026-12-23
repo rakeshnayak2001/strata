@@ -13,7 +13,8 @@
 | 5 | MCP server: 4 tools + resources, stdio and Streamable HTTP, API keys, verified with MCP Inspector | ✅ |
 | 6 | Evals and benchmark | ✅ Harness and gate · live results pending |
 | 7 | Cache, traces, rate limiting | ✅ |
-| 8–9 | Frontend app and visual layer | |
+| 8 | Workspace, chat, evals, traces, MCP setup | ✅ |
+| 9 | Landing page and explorer | |
 | 10 | Demo corpus, deployment, docs | |
 
 ## Quick start
