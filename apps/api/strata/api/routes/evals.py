@@ -14,6 +14,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from strata.config import get_settings
 from strata.db.models import EvalCase, EvalRun
 from strata.db.session import get_session
 from strata.evals.dataset import REPORTS_DIR
@@ -63,6 +64,8 @@ async def list_runs(
     session: AsyncSession = Depends(get_session),
 ) -> list[EvalRunOut]:
     query = select(EvalRun).order_by(EvalRun.started_at.desc()).limit(limit)
+    if get_settings().env == "prod":
+        query = query.where(EvalRun.dataset == "constitution")
     if dataset:
         query = query.where(EvalRun.dataset == dataset)
     if config_name:
@@ -73,7 +76,7 @@ async def list_runs(
 @router.get("/runs/{run_id}", response_model=EvalRunDetail)
 async def get_run(run_id: uuid.UUID, session: AsyncSession = Depends(get_session)) -> EvalRunDetail:
     run = await session.get(EvalRun, run_id)
-    if run is None:
+    if run is None or (get_settings().env == "prod" and run.dataset != "constitution"):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "eval run not found")
     cases = await session.scalars(
         select(EvalCase).where(EvalCase.run_id == run_id).order_by(EvalCase.id)
@@ -109,4 +112,6 @@ async def benchmark() -> dict[str, Any]:
             status.HTTP_404_NOT_FOUND, "no benchmark yet: run `python -m strata.evals benchmark`"
         ) from exc
     data: dict[str, Any] = json.loads(raw)
+    if get_settings().env == "prod" and data.get("dataset") != "constitution":
+        raise HTTPException(404, "no public benchmark yet")
     return data

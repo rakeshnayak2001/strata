@@ -229,6 +229,7 @@ export type Stats = {
   latency_p95_ms: number | null;
   latency_p50_uncached_ms: number | null;
   latency_p50_cached_ms: number | null;
+  latency_saved_ms: number | null;
   avg_cost_usd: number | null;
   total_cost_usd: number;
   total_tokens: number;

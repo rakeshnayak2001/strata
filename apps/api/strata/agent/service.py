@@ -10,6 +10,7 @@ import uuid
 from collections.abc import AsyncIterator
 from typing import Any
 
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from strata.agent import prompts
@@ -98,18 +99,39 @@ class AgentService:
                 # A follow-up depends on the conversation, so only first turns
                 # (standalone questions) can be answered from the cache.
                 cache_key = vector = None
-                if self.cache is not None and (persist or replay_cache) and conversation_id is None:
+                if (
+                    self.cache is not None
+                    and (persist or replay_cache)
+                    and conversation_id is None
+                    and self.agent.retriever.embedder.model == collection.embedding_model
+                ):
                     cache_key = config_hash(
                         collection,
                         mode=retrieval_mode,
                         llm_model=self.agent.llm.model,
                         filters=filters,
-                        policy=(self.agent.critic_threshold, self.agent.retriever.reranker.model),
+                        user_id=user_id,
+                        policy={
+                            "threshold": self.agent.critic_threshold,
+                            "refinements": self.agent.max_refinements,
+                            "context_k": self.agent.context_k,
+                            "budget": self.agent.context_token_budget,
+                            "reranker": self.agent.retriever.reranker.model,
+                            "candidates": self.agent.retriever.candidates,
+                            "rrf_k": self.agent.retriever.rrf_k,
+                        },
                     )
                     lookup_started = time.perf_counter()
-                    with usage_label("cache"):
-                        vector = await self.agent.retriever.embedder.embed_query(question)
-                    hit = await self.cache.lookup(collection.id, cache_key, vector, question)
+                    try:
+                        with usage_label("cache"):
+                            vector = await self.agent.retriever.embedder.embed_query(question)
+                        hit = await self.cache.lookup(collection.id, cache_key, vector, question)
+                    except (ProviderError, SQLAlchemyError):
+                        if replay_cache:
+                            raise
+                        logger.warning("Cache unavailable, continuing with retrieval")
+                        cache_key = None
+                        hit = None
                     trace.add_span(
                         "cache:lookup",
                         "cache",
@@ -153,6 +175,7 @@ class AgentService:
 
                 inputs: AgentState = {
                     "question": question,
+                    "question_vector": vector,
                     "summary": conversation.summary,
                     "collection": collection,
                     "filters": filters,
@@ -207,7 +230,19 @@ class AgentService:
                     include={"answer", "status", "citations", "grounded", "groundedness",
                              "route", "sub_queries", "attempts", "degraded"},
                 )  # fmt: skip
-                await self.cache.store(collection.id, cache_key, question, vector, response)
+                try:
+                    await self.cache.store(
+                        collection.id,
+                        cache_key,
+                        question,
+                        vector,
+                        response,
+                        revision=collection.content_revision,
+                    )
+                except SQLAlchemyError:
+                    if replay_cache:
+                        raise
+                    logger.warning("Could not cache verified answer")
 
             if not persist:
                 yield {"type": "answer", **answer.model_dump(mode="json")}

@@ -1,50 +1,141 @@
 # Strata
 
-> Strata turns any pile of documents into a queryable knowledge base. A multi-step agent plans, retrieves with hybrid search, reranks, checks its own answer for groundedness and cites sources. Every answer is traced and scored, and the whole knowledge base is exposed as an **MCP server**, so Claude Desktop, Cursor or any MCP client can use it as a tool.
+**Ask a question, inspect the evidence, and give another agent access to the same documents.** Strata indexes files and URLs, combines semantic and keyword retrieval, and streams a cited answer. A critic checks each draft against the retrieved passages. The same services power the browser and an MCP server.
 
-**Status: under construction.** It is being built in phases (see `PROJECT_BRIEF.md`, section 6). The full README, with the architecture diagram, benchmark table from real runs, and the MCP demo, arrives in phase 10.
+![Strata’s interactive document stack scattering under the pointer](docs/images/hero.gif)
 
-| Phase | Scope | Status |
-| --- | --- | --- |
-| 1 | Scaffold: monorepo, docker-compose, schema + migrations, provider abstraction, health checks, CI | ✅ |
-| 2 | Ingestion: parsers, 3 chunkers, idempotent embedding, background jobs with SSE | ✅ |
-| 3 | Retrieval: vector + BM25, RRF, pluggable reranker, filters | ✅ |
-| 4 | Agent: LangGraph router → planner → retrieve → generate → critic loop, streaming, memory | ✅ (offline brain; live LLM run pending a Gemini key) |
-| 5 | MCP server: 4 tools + resources, stdio and Streamable HTTP, API keys, verified with MCP Inspector | ✅ |
-| 6 | Evals and benchmark | ✅ Harness and gate · live results pending |
-| 7 | Cache, traces, rate limiting | ✅ |
-| 8 | Workspace, chat, evals, traces, MCP setup | ✅ |
-| 9 | Landing page and explorer | ✅ |
-| 10 | Demo corpus, deployment, docs | |
+[Local demo](http://localhost:3000/app/chat) · [MCP setup](docs/MCP.md) · [Deploy](docs/DEPLOY.md) · [Design decisions](docs/DESIGN_DECISIONS.md) · [Interview notes](docs/INTERVIEW_NOTES.md)
 
 ## Quick start
 
-```bash
-cp .env.example .env        # add GEMINI_API_KEY (free tier), or set LLM_PROVIDER=fake
-docker compose up           # Postgres+pgvector, API on :8000, web on :3000
-curl localhost:8000/readyz  # database, pgvector and provider checks
+Copy the configuration in the repository root.
+
+```sh
+cp .env.example .env
 ```
 
-### Without Docker
+For a keyless local demo, set these values in `.env`. The offline provider extracts sentences and uses word hashes for retrieval. It exercises the UI, database, agent and MCP transports. Published evaluations require real providers.
 
-```bash
-# API (Python 3.11, uv)
+```dotenv
+LLM_PROVIDER=fake
+EMBEDDING_PROVIDER=fake
+RERANKER=none
+API_EXTRAS=
+```
+
+For real answers, set `GEMINI_API_KEY`, `LLM_PROVIDER=gemini`, `EMBEDDING_PROVIDER=local`, `RERANKER=local` and `API_EXTRAS=--extra local`. This uses local embedding and ranking weights and sends generation requests to Gemini. Choose the embedding model before seeding. Changing it requires reindexing.
+
+```sh
+docker compose up --build
+```
+
+Compose migrates Postgres, seeds the Constitution of India and starts the API and web app. Local model downloads can delay first startup. Visit [Chat](http://localhost:3000/app/chat) and ask “What does Article 21 protect?” Hover over a citation, then open [Traces](http://localhost:3000/app/traces) and [Explore](http://localhost:3000/app/explore). Check [readiness](http://localhost:8000/readyz) if the API is unavailable.
+
+The [demo corpus](data/demo/constitution) is a snapshot of the Preamble and articles, organized by Part from the [civictech-India transcription](https://github.com/civictech-India/constitution-of-india). See [source and reproduction notes](https://commons.wikimedia.org/wiki/File:Constitution_of_India,_as_amended.pdf) and the [conversion script](scripts/build_demo_corpus.py). This retrieval demo does not track subsequent amendments. The collection is read-only. Local dev also supports private uploads without authentication. Use `ENV=prod` for public hosting.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  UI[Next.js workspace] -->|REST and SSE| API[FastAPI]
+  Clients[Claude Desktop or Cursor] -->|stdio or HTTP| MCP[MCP server]
+  API --> Jobs[Postgres job queue]
+  MCP --> Jobs
+  Jobs --> Worker[Parse, chunk, embed]
+  Worker --> DB[(Postgres and pgvector)]
+  API --> Cache{Verified cache hit?}
+  MCP --> Cache
+  Cache -->|yes| Answer[Cited answer]
+  Cache -->|no| Graph[Router and planner]
+  Graph --> Search[Vector and text search]
+  Search <--> DB
+  Search --> Rank[RRF and cross-encoder]
+  Rank --> Draft[Generator]
+  Draft --> Critic{Supported?}
+  Critic -->|refine once| Search
+  Critic -->|yes| Answer
+  Critic -->|insufficient evidence| Abstain[Abstain]
+  Graph --> Trace[Request spans and usage]
+  Trace --> DB
+  Evals[Golden cases and judge] --> Graph
+  Evals --> DB
+```
+
+- **Workspace** accepts PDF, DOCX, Markdown, plain text and URLs. Choose fixed, recursive or semantic chunking. Follow the ingestion job through indexing over server-sent events.
+- **Chat** shows the graph timeline, draft replacement, groundedness and numbered citations. Follow-ups use a rolling summary. Standalone verified answers can be reused above a cosine floor of 0.95 with a key-term guard.
+- **Explore** projects stored embeddings with PCA. Select a chunk or query the cloud. Lines show actual retrieval results. A static two-axis view works with reduced motion or WebGL unavailable.
+- **Evals and traces** compare retrieval modes, expose failed cases and show per-node timing, token usage, cache statistics and costs. Optional Langfuse export uses OpenTelemetry.
+- **Connect** creates and revokes API keys and renders Claude Desktop and Cursor configurations. MCP offers `list_collections`, `search_knowledge`, `ask`, `ingest_url` and `strata://collections/{collection}`. See [transport verification](docs/MCP.md).
+
+## Benchmark
+
+**Pending a real model run.** Results require real embeddings, a working reranker and an LLM for generation, independent judging and cache replay. The table stays empty until the current code and dataset have been evaluated together.
+
+| Experiment | Measures | Result |
+| --- | --- | --- |
+| Vector, keyword, hybrid | Hit@k, MRR, context precision | Pending real run |
+| Vector + rerank, hybrid + rerank | Retrieval quality, p50 and p95 | Pending real run |
+| Full agent | Faithfulness, relevance, correctness, cost/query | Pending real run |
+| Cache off, cold and warm | Hit rate, latency and cost/query | Pending real run |
+
+The keyword mode is named `bm25` in the CLI. It uses PostgreSQL `ts_rank_cd`, a proximity-based ranking function. Explicit numbered headings such as Article 21A receive priority in keyword and hybrid searches. The [editable golden set](evals/datasets/constitution.json) includes single-article, multi-article and unanswerable cases. [Cache pairs](evals/datasets/cache_pairs.json) distinguish paraphrases from near misses.
+
+Run from a checkout with Python 3.11, uv, a dedicated pgvector database and the real-provider configuration above. Export `DATABASE_URL` for that database. These commands make paid or quota-consuming requests.
+
+```sh
 cd apps/api
-uv sync                      # add `--extra local` for the local embedder/reranker
-uv run alembic upgrade head  # needs Postgres with pgvector at DATABASE_URL
-uv run uvicorn strata.api.main:app --reload
-uv run pytest                # DB tests are skipped if Postgres is not reachable
+uv sync --frozen --extra local
+uv run alembic upgrade head
+uv run python -m strata.demo seed
+uv run python -m strata.evals run --config hybrid_rerank
+uv run python -m strata.evals run --config agent
+uv run python -m strata.evals benchmark --replay 50
+```
 
-# Web (Node 22)
+The CLI writes `eval_runs` and `eval_cases` and produces Markdown and JSON under `evals/reports/`. Use `--chunkings recursive` to restrict the retrieval sweep. Replay uses the recursive collection and repeats the same questions with the cache off, empty and populated. Compare warm latency with the off pass, and review near misses before changing any policy. A separate judge prompt scores answers. Its cost is excluded from serving cost. Pricing uses the provider ledger and configured model prices.
+
+CI runs an independent local-model retrieval gate. With `GEMINI_API_KEY` in GitHub Actions secrets it also grades a stratified subset. Missing or below-threshold required metrics fail that gate. Without the secret the answer step skips.
+
+## Development
+
+Use a disposable **test database** with pgvector. The database fixtures truncate application tables. Keep it separate from demo and production data.
+
+```sh
+cd apps/api
+uv sync --frozen
+uv run ruff format --check .
+uv run ruff check .
+uv run mypy strata tests
+uv run alembic upgrade head
+uv run pytest
+```
+
+Run the web checks with Node 22. For browser tests start a seeded offline API on port 8000, keep port 3000 free and use an isolated development database. Playwright creates and removes a test collection and API key.
+
+```sh
 cd apps/web
-npm install && npm run dev
+npm ci
+npm run lint
+npm run typecheck
+npm run format:check
+npm run build
+npx playwright install chromium
+npx playwright test
 ```
 
-## Repository layout
+## Stack and implementation status
 
-```
-apps/api      FastAPI service and the `strata` Python package (agent, retrieval, MCP, evals)
-apps/web      Next.js app (App Router, Tailwind, react-three-fiber)
-evals/        Golden datasets and generated eval reports
-docs/         Design decisions, interview notes, deployment guides
-```
+Python 3.11, FastAPI, Pydantic, SQLAlchemy, Alembic, PostgreSQL, pgvector, LangGraph, MCP, sentence-transformers, Gemini, Groq, OpenAI and Anthropic. Next.js 16, React 19, TypeScript, Tailwind 4, TanStack Query, Supabase Auth, React Three Fiber, drei, GSAP, Lenis and Motion.
+
+| Phase | Scope | Status |
+| --- | --- | --- |
+| 1 | Scaffold, database, providers and CI | Implemented |
+| 2 | Ingestion and progress | Implemented |
+| 3 | Retrieval and reranking | Implemented |
+| 4 | Agent, critic and memory | Offline verified, live run pending |
+| 5 | MCP transports and keys | SDK tested, Claude Desktop capture pending |
+| 6 | Evals, benchmark and CI | Implemented, real answer report pending |
+| 7 | Cache, traces and limits | Implemented, live Langfuse delivery unverified |
+| 8 | Workspace and dashboards | Implemented |
+| 9 | Landing page and explorer | Implemented |
+| 10 | Demo, deployment guide and documentation | Local demo verified, public URL pending |

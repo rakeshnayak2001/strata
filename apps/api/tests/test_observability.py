@@ -84,6 +84,7 @@ async def test_repeated_question_is_served_from_cache(
     assert stats["queries"] == 2 and stats["cache_hits"] == 1
     assert stats["cache_hit_rate"] == 0.5
     assert stats["cache_entries"] == 1
+    assert stats["latency_saved_ms"] is not None
 
 
 async def test_cache_skips_follow_ups_abstentions_and_other_modes(
@@ -123,12 +124,17 @@ async def test_cache_threshold_and_key(collection_id: str) -> None:
     assert collection is not None
     key = config_hash(collection, mode="hybrid_rerank", llm_model="m")
     assert key != config_hash(collection, mode="vector", llm_model="m")
+    assert config_hash(
+        collection, mode="hybrid", llm_model="m", user_id=uuid.uuid4()
+    ) != config_hash(collection, mode="hybrid", llm_model="m", user_id=uuid.uuid4())
     assert key != config_hash(collection, mode="hybrid_rerank", llm_model="other")
 
     cache = SemanticCache(sessionmaker, threshold=0.95)
     question = "What is the retirement age of Supreme Court judges?"
     vector = [1.0] + [0.0] * 767
-    await cache.store(collection.id, key, question, vector, {"answer": "a"})
+    await cache.store(
+        collection.id, key, question, vector, {"answer": "a"}, revision=collection.content_revision
+    )
     hit = await cache.lookup(
         collection.id, key, vector, "At what age do Supreme Court judges retire?"
     )
@@ -309,3 +315,22 @@ def test_small_cloud(size: int) -> None:
     assert len(explained) == 3
     assert np.allclose(points, (np.eye(size, 768) - mean) @ basis.T)
     assert np.isfinite(points).all()
+
+
+async def test_stale_answer_cannot_repopulate_cache(collection_id: str) -> None:
+    from strata.cache.semantic import invalidate_collection
+
+    sessions = get_sessionmaker()
+    cid = uuid.UUID(collection_id)
+    async with sessions() as db:
+        original = await db.get_one(Collection, cid)
+        revision = original.content_revision
+        key = config_hash(original, mode="hybrid", llm_model="m")
+    async with sessions() as db:
+        await invalidate_collection(db, cid)
+        await db.commit()
+    cache = SemanticCache(sessions)
+    await cache.store(
+        cid, key, QUESTION, [1.0] + [0.0] * 767, {"answer": "stale"}, revision=revision
+    )
+    assert await cache_entries() == 0

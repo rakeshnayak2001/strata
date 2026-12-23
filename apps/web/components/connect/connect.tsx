@@ -161,6 +161,7 @@ function Keys({ onCreated }: { onCreated: (key: string | null) => void }) {
 }
 
 export function Connect() {
+  const access = useQuery({ queryKey: ["capabilities"], queryFn: api.capabilities });
   const { current } = useCollection();
   const [key, setKey] = useState<string | null>(null);
   const [client, setClient] = useState<Client>("claude");
@@ -246,7 +247,11 @@ export function Connect() {
           </Card>
         </div>
         <div className="flex flex-col gap-6">
-          <Keys onCreated={setKey} />
+          {access.data?.can_write ? (
+            <Keys onCreated={setKey} />
+          ) : (
+            <p>Sign in to create and manage API keys.</p>
+          )}
           <Card className="p-5">
             <Eyebrow className="mb-3">Try it</Eyebrow>
             <p className="text-muted text-sm">In Claude Desktop, after restarting it:</p>

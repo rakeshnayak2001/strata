@@ -23,6 +23,7 @@ from sqlalchemy import Select, func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from strata.db.models import Chunk, Document
+from strata.retrieval.terms import numbered_references
 from strata.retrieval.types import RetrievalFilters, RetrievedChunk
 
 _COLUMNS = (
@@ -124,18 +125,22 @@ async def bm25_search(
     # Normalisation 1: divide the rank by 1 + log(document length), so long
     # chunks don't win just by containing more words.
     rank = func.ts_rank_cd(Chunk.tsv, tsquery, 1)
-    stmt = (
-        _base(collection_id, filters)
-        .add_columns(rank.label("rank"))
-        .where(Chunk.tsv.op("@@")(tsquery))
-        .order_by(rank.desc(), Chunk.id)
-        .limit(limit)
-    )
+    refs = numbered_references(query)
+    predicate = Chunk.tsv.bool_op("@@")(tsquery)
+    stmt = _base(collection_id, filters).add_columns(rank.label("rank"), Chunk.heading_ref)
+    if refs:
+        exact = Chunk.heading_ref.in_(sorted(refs))
+        stmt = stmt.where(predicate | exact).order_by(exact.desc().nulls_last())
+    else:
+        stmt = stmt.where(predicate)
+    stmt = stmt.order_by(rank.desc(), Chunk.ordinal, Chunk.id).limit(limit)
     rows = (await session.execute(stmt)).all()
     results = []
     for position, row in enumerate(rows, start=1):
         chunk = RetrievedChunk.from_row(row)
+        if row.heading_ref in refs:
+            chunk.signals["heading_match"] = 1.0
         chunk.score = float(row.rank)
-        chunk.signals = {"bm25_rank": position, "bm25_score": round(float(row.rank), 4)}
+        chunk.signals.update(bm25_rank=position, bm25_score=round(float(row.rank), 4))
         results.append(chunk)
     return results

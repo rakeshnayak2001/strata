@@ -18,6 +18,7 @@ from pydantic import BaseModel
 from strata.agent.schemas import ABSTAIN_ANSWER, ClaimVerdict, Critique, Plan, RouteDecision
 from strata.ingestion.chunkers import split_sentences
 from strata.providers.types import Message
+from strata.retrieval.terms import numbered_references
 
 _GREETING = re.compile(
     r"^\s*(hi|hello|hey|thanks|thank you|good (morning|evening)|who are you)\b", re.I
@@ -69,7 +70,10 @@ def _answer(question: str, context: str) -> str:
     passages = _passages(context)
     wanted = _content_words(question)
     picked = []
+    refs = numbered_references(question)
     for number, (header, text) in passages.items():
+        if refs and not refs.intersection(numbered_references(header)):
+            continue
         sentences = split_sentences(text) or [text]
         best = max(sentences, key=lambda s: len(_content_words(s) & wanted))
         # Relevant if the question matches the passage's text or its heading

@@ -4,7 +4,7 @@
     python -m strata.demo seed --recreate    # drop and rebuild it
 
 The collection belongs to DEMO_USER_ID and is public, so anonymous visitors
-(and every signed-in user) can query it, but only its owner can change it.
+(and every signed-in user) can query it, and only the seeding command can rebuild it.
 """
 
 from __future__ import annotations
