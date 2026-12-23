@@ -163,3 +163,38 @@ async def test_provider_failure_is_a_readable_error(
     streamed = await client.post(f"/collections/{collection_id}/ask", json={"question": "liberty?"})
     kind, data = parse_sse(streamed.text)[-1]
     assert kind == "error" and "unavailable" in data["message"]
+
+
+async def test_memory_survives_a_client_that_leaves_and_follows_up_at_once(
+    client: AsyncClient, collection_id: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Closing the stream on the answer must not lose the turn, and a follow-up
+    sent before the summary is written must wait for it."""
+    import asyncio
+
+    from strata.agent.service import get_agent_service
+    from strata.db.models import Collection
+
+    service = get_agent_service()
+    complete = service.agent.llm.complete
+
+    async def slow_complete(*args: Any, **kwargs: Any) -> Any:
+        await asyncio.sleep(0.3)
+        return await complete(*args, **kwargs)
+
+    monkeypatch.setattr(service.agent.llm, "complete", slow_complete)
+    async with get_sessionmaker()() as session:
+        collection = await session.get(Collection, uuid.UUID(collection_id))
+    assert collection is not None
+    user_id = get_settings().demo_user_id
+
+    stream = service.stream(collection, "What does Article 21 protect?", user_id=user_id)
+    async for event in stream:
+        if event["type"] == "answer":
+            conversation_id = event["conversation_id"]
+            break
+    await stream.aclose()  # type: ignore[attr-defined]
+
+    conversation = await service._conversation(uuid.UUID(conversation_id), collection, user_id)
+    assert conversation.turns == 1
+    assert "Article 21" in (conversation.summary or "")
