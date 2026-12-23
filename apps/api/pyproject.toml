@@ -71,6 +71,10 @@ packages = ["strata"]
 [tool.vercel]
 entrypoint = "vercel_app:app"
 
+# The web app is public, so its files can skip the API's middleware.
+[tool.vercel.fastapi.static]
+cdn = true
+
 [tool.vercel.scripts]
 build = "sh vercel-build.sh"
 

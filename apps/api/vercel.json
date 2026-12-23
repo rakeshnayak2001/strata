@@ -1,6 +1,5 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "cleanUrls": true,
   "build": {
     "env": {
       "VERCEL_SUPPORT_LARGE_FUNCTIONS": "1"
