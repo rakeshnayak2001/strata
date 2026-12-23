@@ -413,3 +413,16 @@ Audio lives in memory for one turn and is never written anywhere. The transcript
 ### Mishearing
 
 Speech-to-text fails where legal questions are least forgiving: numbers and names. The transcript is shown before the answer and can be corrected and asked again. Low confidence stops and asks instead of answering the wrong question. "Article 21-A" and "Article 243 ZH" are joined back to the form the headings use, because retrieval matches those exactly.
+
+### A public demo without a key
+
+A demo that depends on someone's API credit stops working when the credit does. The public one runs entirely on small open models inside a serverless function with 2 GB of memory. PyTorch alone put the API above that, so the embedder and the reranker also exist as 8-bit ONNX models run by ONNX Runtime, which Whisper's voice detection and Piper already need.
+
+| Models | Vector MRR | Hybrid + rerank MRR | hit@1 | Memory of the API |
+| --- | --- | --- | --- | --- |
+| PyTorch (`local`) | 0.919 | 0.957 | 93.6% | 2.3 GB with speech |
+| ONNX int8 (`onnx`) | 0.911 | 0.957 | 93.6% | 1.4 GB peak with speech |
+
+Quantising costs a little in vector search, and the reranker makes up for it on this golden set ([report](../evals/reports/benchmark-onnx.md)). The vectors differ, so the model has its own name and a collection indexed with one can't be searched with the other.
+
+What the demo lacks is a language model. Its answers are sentences quoted from the retrieved passages, and the interface says so instead of letting them pass for written answers.

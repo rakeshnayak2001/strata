@@ -57,4 +57,9 @@ async def readyz(response: Response) -> dict[str, Any]:
 
 @router.get("/capabilities")
 async def capabilities(principal: Principal = Depends(get_principal)) -> dict[str, bool]:
-    return {"can_write": principal.can_write(get_settings())}
+    settings = get_settings()
+    return {
+        "can_write": principal.can_write(settings),
+        # Without a language model the answers are sentences quoted from the sources.
+        "quotes_only": settings.llm_provider == "fake",
+    }

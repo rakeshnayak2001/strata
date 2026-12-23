@@ -137,7 +137,7 @@ export async function* readSSE(
 export type Health = { status: string; version: string };
 
 export const api = {
-  capabilities: () => apiFetch<{ can_write: boolean }>("/capabilities"),
+  capabilities: () => apiFetch<{ can_write: boolean; quotes_only: boolean }>("/capabilities"),
   health: () => apiFetch<Health>("/healthz"),
   voice: () => apiFetch<VoiceInfo>("/voice"),
 

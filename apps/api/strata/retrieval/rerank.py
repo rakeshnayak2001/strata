@@ -94,6 +94,22 @@ class CrossEncoderReranker(Reranker):
         return await asyncio.to_thread(run)
 
 
+class OnnxReranker(Reranker):
+    """The MiniLM cross-encoder again, quantised and without PyTorch."""
+
+    name = "onnx"
+
+    def __init__(self, model: str = "Xenova/ms-marco-MiniLM-L-6-v2") -> None:
+        from strata.providers.onnx import OnnxModel
+
+        self.model = model
+        self._onnx = OnnxModel(model)
+
+    async def _score(self, query: str, passages: list[str]) -> list[float]:
+        logits = await asyncio.to_thread(self._onnx.run, [(query, p) for p in passages])
+        return [float(score) for score in logits.reshape(-1)]
+
+
 class _HostedReranker(Reranker):
     url: str
 
@@ -161,6 +177,7 @@ DEFAULT_MODELS: dict[RerankerName, str] = {
     "local": "cross-encoder/ms-marco-MiniLM-L-6-v2",
     "cohere": "rerank-v3.5",
     "jina": "jina-reranker-v2-base-multilingual",
+    "onnx": "Xenova/ms-marco-MiniLM-L-6-v2",
     "gateway": "cohere/rerank-v3.5",
     "none": "none",
 }
@@ -171,6 +188,8 @@ def build_reranker(settings: Settings) -> Reranker:
     model = settings.reranker_model or DEFAULT_MODELS[name]
     if name == "local":
         return CrossEncoderReranker(model)
+    if name == "onnx":
+        return OnnxReranker(model)
     if name == "gateway":
         return GatewayReranker(model, api_key="")
     if name in ("cohere", "jina"):

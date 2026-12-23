@@ -72,8 +72,6 @@ flowchart LR
 
 ## Voice
 
-![Asking about Article 21 aloud: the transcript, the checked answer, and its source lit in the vector space](docs/images/voice.gif)
-
 A spoken question becomes text and goes to the same agent as a typed one. The answer comes back as two or three sentences.
 
 - **Nothing unverified is spoken.** A sentence is read aloud only if that exact sentence passed the groundedness check. If the documents don't have the answer, it says so. Citation markers and URLs are never read. Sources are named: "According to Article 21, ...".
@@ -93,7 +91,23 @@ Deepgram (streaming) and Vercel AI Gateway are the hosted options. [Why it works
 
 ### Measured
 
-@@VOICE_NUMBERS@@
+50 questions from the golden set, spoken by three synthetic voices with Indian accents (Piper, VCTK). Whisper `base.en` on 2 vCPUs. No human recordings yet: [add yours](evals/voice/human/README.md).
+
+| Question asked | Word error rate | Legal terms heard | hit@1 | hit@5 | MRR |
+| --- | --- | --- | --- | --- | --- |
+| Typed | | | 93.6% | 97.9% | 0.957 |
+| Spoken | 5.1% | 89.4% | 93.6% | 97.9% | 0.957 |
+| Spoken, with noise at 10 dB SNR | 10.4% | 83.3% | 83.0% | 93.6% | 0.879 |
+
+| After the speaker stops | Median | 95th percentile |
+| --- | --- | --- |
+| Final transcript | 0.5 s | 0.7 s |
+| **First audio** | **2.4 s** | **4.0 s** |
+
+- **Clean speech finds the same passages as typing,** because the misheard words are mostly small ones. Noise costs about ten points of hit@1.
+- **The waiting time has no language model in it.** Speech, retrieval and reranking ran locally and the answers were quoted sentences. A real model adds its own time.
+
+[Full report, with every misheard question](evals/reports/voice.md).
 
 ## Benchmark
 
@@ -176,4 +190,4 @@ Python 3.11, FastAPI, Pydantic, SQLAlchemy, Alembic, PostgreSQL, pgvector, LangG
 | 8 | Workspace and dashboards | Implemented |
 | 9 | Landing page and explorer | Implemented |
 | 10 | Demo, deployment guide and documentation | Local demo verified, public URL pending |
-| 11 | Voice | Implemented, @@VOICE_STATUS@@ |
+| 11 | Voice | Measured with synthetic voices, human recordings and a live LLM pending |

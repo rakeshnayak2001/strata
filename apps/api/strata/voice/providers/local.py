@@ -16,6 +16,7 @@ import threading
 from collections.abc import AsyncIterator, Iterator
 from typing import Any
 
+from strata.providers.onnx import model_folder
 from strata.providers.types import ProviderError
 from strata.voice.base import BYTES_PER_SECOND, SpeechToText, TextToSpeech, Transcript, samples
 
@@ -23,6 +24,7 @@ INTERIM_EVERY_S = 0.8
 MIN_NEW_AUDIO_S = 0.5
 # An interim decode that already covered all but this much audio is the answer.
 REUSE_TAIL_S = 0.15
+WHISPER_FILES = ("config.json", "model.bin", "tokenizer.json", "vocabulary.txt")
 MIN_CLAUSE_WORDS = 4  # shorter pieces sound clipped
 
 
@@ -44,8 +46,9 @@ class WhisperSpeechToText(SpeechToText):
                     from faster_whisper import WhisperModel
                 except ImportError as exc:
                     raise ProviderError(self.name, "install the 'voice' extra") from exc
+                folder = model_folder(f"Systran/faster-whisper-{self.model}", WHISPER_FILES)
                 self._whisper = WhisperModel(
-                    self.model, device="cpu", compute_type="int8", cpu_threads=self.threads
+                    str(folder), device="cpu", compute_type="int8", cpu_threads=self.threads
                 )
             return self._whisper
 
@@ -119,7 +122,6 @@ class PiperTextToSpeech(TextToSpeech):
         with self._lock:
             if self._piper is None:
                 try:
-                    from huggingface_hub import hf_hub_download
                     from piper_tts import PiperVoice
                 except ImportError as exc:
                     raise ProviderError(self.name, "install the 'voice' extra") from exc
@@ -127,9 +129,9 @@ class PiperTextToSpeech(TextToSpeech):
                 locale, dataset, quality = self._voice_name.split("-")
                 folder = f"{locale.split('_')[0]}/{locale}/{dataset}/{quality}"
                 path = f"{folder}/{self._voice_name}.onnx"
-                config = hf_hub_download("rhasspy/piper-voices", f"{path}.json")
+                voices = model_folder("rhasspy/piper-voices", (path, f"{path}.json"))
                 self._piper = PiperVoice.load(
-                    hf_hub_download("rhasspy/piper-voices", path), config_path=config
+                    str(voices / path), config_path=str(voices / f"{path}.json")
                 )
                 self.sample_rate = int(self._piper.config.sample_rate)
             return self._piper
