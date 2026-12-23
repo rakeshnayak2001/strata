@@ -206,3 +206,25 @@ if a required metric is absent. Query cost excludes judge calls, which
 have their own ledger delta. The CLI refuses hash embeddings and fake generation.
 Cache calibration compares paraphrases with near misses. Measuring saved
 latency also requires replay through the serving cache in phase 7.
+
+## Phase 7 · Reuse, isolation and observability
+
+A hit needs cosine similarity of at least 0.95, a matching collection and
+generation policy, and matching identifiers and capitalized terms by default.
+This favours precision. A changed article number can invert an answer even
+when the sentences are nearly identical. Follow-ups, degraded retrieval and
+abstentions bypass storage. Document changes invalidate entries transactionally.
+A replay uses the eval owner and runs the same questions with caching disabled,
+then cold, then warm. Exact repeats measure the best case for reuse.
+
+Postgres keeps the request, node and model spans together. Retrieval stage
+offsets are reconstructed from durations because keyword and vector queries
+overlap. Optional [Langfuse OTLP export](https://langfuse.com/integrations/native/opentelemetry)
+batches numeric attributes and timing. Questions and passage text stay local.
+Production guests have distinct trace histories via an opaque browser session.
+Treat that random session value as a bearer credential.
+
+REST and HTTP MCP share process-local token buckets per credential, signed-in
+user or guest IP. Continuous refill avoids a burst at the minute boundary.
+Deploy a single worker or use shared atomic buckets before horizontal scaling.
+Only trust forwarded addresses behind a proxy that overwrites the header.
