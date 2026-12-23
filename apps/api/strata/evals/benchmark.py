@@ -26,7 +26,15 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from strata.demo.corpus import ensure_collection, ingest_markdown_dir
 from strata.evals.dataset import DATASETS_DIR, REPORTS_DIR, GoldenSet
-from strata.evals.runner import CONFIGS, EVAL_USER_ID, EvalRunner, RunResult, git_sha, save_run
+from strata.evals.runner import (
+    CONFIGS,
+    EVAL_USER_ID,
+    EvalRunner,
+    RunResult,
+    git_sha,
+    save_run,
+    short_sha,
+)
 from strata.ingestion.chunkers import ChunkConfig, FixedConfig, RecursiveConfig, SemanticConfig
 from strata.providers.base import EmbeddingProvider
 
@@ -200,7 +208,7 @@ def render_markdown(data: dict[str, Any]) -> str:
         "# Strata retrieval benchmark",
         "",
         f"Generated {generated:%Y-%m-%d %H:%M} UTC at commit "
-        f"`{(data['git_sha'] or 'unknown')[:10]}` by `python -m strata.evals benchmark`. "
+        f"`{short_sha(data['git_sha'])}` by `python -m strata.evals benchmark`. "
         "Every number below comes from that run; nothing is hand-edited.",
         "",
         f"- Dataset: `{data['dataset']}` ({n} answerable questions, top-{k} retrieval)",
