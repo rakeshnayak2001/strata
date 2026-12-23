@@ -287,8 +287,13 @@ async def measure_latency(
 
 
 def summarise_latency(rows: Sequence[dict[str, Any]]) -> dict[str, Any]:
-    timed = [r for r in rows if "first_audio_ms" in r and not r.get("cache_hit")]
-    out: dict[str, Any] = {"turns": len(timed), "failed": len(rows) - len(timed)}
+    spoken = [r for r in rows if "first_audio_ms" in r]
+    timed = [r for r in spoken if not r.get("cache_hit")]  # a cached answer isn't a fair time
+    out: dict[str, Any] = {
+        "turns": len(timed),
+        "cached": len(spoken) - len(timed),
+        "failed": len(rows) - len(spoken),
+    }
     for key in ("transcript_ms", "answer_ms", "spoken_ms", "first_audio_ms"):
         values = [r[key] for r in timed if key in r]
         out[key] = {
@@ -351,7 +356,8 @@ def render_markdown(data: dict[str, Any]) -> str:
             f"## Latency · {run['label']}",
             "",
             f"Measured {run['generated_at'][:16].replace('T', ' ')} UTC over {s['turns']} spoken "
-            f"questions ({s['failed']} failed). Milliseconds since the user stopped talking.",
+            f"questions ({s['failed']} failed, {s['cached']} left out as cached). "
+            "Milliseconds since the user stopped talking.",
             "",
             "| Until | Median | 95th percentile |",
             "| --- | --- | --- |",

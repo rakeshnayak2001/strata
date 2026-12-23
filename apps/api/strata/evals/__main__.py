@@ -188,9 +188,10 @@ async def cmd_voice(args: argparse.Namespace) -> int:
             "summary": voice.summarise_latency(rows),
             "turns": rows,
         }
-        path = await asyncio.to_thread(voice.update_report, name, latency={args.label: run})
         print(json.dumps(run["summary"], indent=2))
-        print(f"report: {path}")
+        if not args.no_save:
+            path = await asyncio.to_thread(voice.update_report, name, latency={args.label: run})
+            print(f"report: {path}")
         return 0
 
     from strata.voice.factory import get_stt
