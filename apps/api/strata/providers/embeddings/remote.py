@@ -6,6 +6,7 @@ from typing import Any
 
 from strata.providers.base import EmbeddingProvider, estimate_tokens
 from strata.providers.errors import to_provider_error
+from strata.providers.gateway import BASE_URL, gateway_token_async
 from strata.providers.types import EmbeddingResult, EmbedKind, Usage
 
 
@@ -60,3 +61,17 @@ class OpenAIEmbeddings(EmbeddingProvider):
             raise to_provider_error(self.name, exc) from exc
         vectors = [d.embedding for d in sorted(response.data, key=lambda d: d.index)]
         return EmbeddingResult(vectors, Usage(response.usage.prompt_tokens, 0), self.model)
+
+
+class GatewayEmbeddings(OpenAIEmbeddings):
+    """An OpenAI embedding model through Vercel AI Gateway."""
+
+    name = "gateway"
+
+    def __init__(self, model: str, **kwargs: Any) -> None:
+        EmbeddingProvider.__init__(self, model, **kwargs)
+        from openai import AsyncOpenAI
+
+        self._client = AsyncOpenAI(
+            api_key=gateway_token_async, base_url=f"{BASE_URL}/v1", max_retries=0
+        )

@@ -7,7 +7,7 @@ offline brain (agent/offline.py) answer them deterministically.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 
 from strata.providers.types import Message
 from strata.retrieval.types import RetrievedChunk
@@ -54,10 +54,27 @@ Update the running summary of a conversation between a user and a document
 assistant. Keep the facts, entities and open threads needed to understand
 follow-up questions. At most 120 words. Return only the summary."""
 
+SPOKEN_DRAFT = """TASK: spoken_draft
+Rewrite a checked, cited answer so it can be read aloud.
+- Use 2 or 3 short sentences, 60 words in total. Put the direct answer first.
+- Say only what the answer says. Add nothing, and keep every condition,
+  exception, number and "shall" or "may" that changes the meaning.
+- Each sentence must make sense on its own.
+- List the citation numbers each sentence relies on in `citations`. Don't put
+  markers, URLs, Markdown or the source's name in the text."""
 
-def format_context(chunks: Sequence[RetrievedChunk]) -> str:
+SPOKEN_CHECK = """TASK: spoken_check
+You check sentences that are about to be read aloud. For each one, decide
+whether the numbered passages it cites fully support it. A sentence is NOT
+supported if it adds a detail, drops a condition or exception that changes the
+meaning, or turns "may" into "must". Return one verdict per sentence, in order."""
+
+
+def format_context(chunks: Sequence[RetrievedChunk] | Mapping[int, RetrievedChunk]) -> str:
+    """Number passages from 1, or by their existing citation numbers."""
+    numbered = chunks.items() if isinstance(chunks, Mapping) else enumerate(chunks, start=1)
     blocks = []
-    for i, chunk in enumerate(chunks, start=1):
+    for i, chunk in numbered:
         where = " > ".join((chunk.document_title, *chunk.heading_path))
         if chunk.page_start:
             where += f" (p. {chunk.page_start})"
@@ -98,3 +115,23 @@ def small_talk_messages(question: str, summary: str | None) -> list[Message]:
 def summarize_messages(summary: str | None, question: str, answer: str) -> list[Message]:
     body = f"PREVIOUS SUMMARY:\n{summary or '(none)'}\n\nUSER:\n{question}\n\nASSISTANT:\n{answer}"
     return [Message("system", SUMMARIZE), Message("user", body)]
+
+
+def spoken_draft_messages(question: str, answer: str) -> list[Message]:
+    return [
+        Message("system", SPOKEN_DRAFT),
+        Message("user", f"QUESTION:\n{question}\n\nANSWER:\n{answer}"),
+    ]
+
+
+def spoken_check_messages(
+    sentences: Sequence[tuple[str, list[int]]], passages: Mapping[int, RetrievedChunk]
+) -> list[Message]:
+    cited = sorted({n for _, numbers in sentences for n in numbers})
+    context = format_context({n: passages[n] for n in cited})
+    listed = "\n".join(
+        f"{i}. {text} (cites {', '.join(map(str, numbers))})"
+        for i, (text, numbers) in enumerate(sentences, start=1)
+    )
+    body = f"CONTEXT:\n{context}\n\nSENTENCES:\n{listed}"
+    return [Message("system", SPOKEN_CHECK), Message("user", body)]

@@ -23,6 +23,7 @@ from strata.api.routes import (
     jobs,
     search,
     traces,
+    voice,
 )
 from strata.config import get_settings
 from strata.db.session import get_engine, get_sessionmaker
@@ -31,9 +32,11 @@ from strata.ingestion.worker import IngestionWorker
 from strata.mcp.http import build_http_app
 from strata.mcp.server import StrataTools, build_mcp_server
 from strata.providers.factory import get_embeddings
+from strata.providers.gateway import VercelTokenMiddleware
 from strata.providers.types import ProviderError
 from strata.retrieval.rerank import get_reranker
 from strata.retrieval.retriever import get_retriever
+from strata.voice.factory import get_stt, get_tts
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +50,18 @@ async def _warm_local_models() -> None:
         logger.info("local reranker loaded")
     except Exception as exc:  # optional: retrieval degrades without it
         logger.warning("local reranker unavailable (%s); results will not be reranked", exc)
+
+
+async def _warm_local_speech() -> None:
+    """Same for local speech models, so the first spoken question isn't the slow one."""
+    for provider in (get_stt(), get_tts()):
+        load = getattr(provider, "load", None)
+        if load is None:
+            continue
+        try:
+            await asyncio.to_thread(load)
+        except Exception as exc:
+            logger.warning("local speech model unavailable (%s)", exc)
 
 
 @asynccontextmanager
@@ -69,13 +84,15 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         else:
             worker.start()
             app.state.worker = worker
-    warmup = asyncio.create_task(_warm_local_models()) if settings.reranker == "local" else None
+    warmups = [asyncio.create_task(_warm_local_models())] if settings.reranker == "local" else []
+    if "local" in (settings.stt_provider, settings.tts_provider):
+        warmups.append(asyncio.create_task(_warm_local_speech()))
     async with AsyncExitStack() as stack:
         await stack.enter_async_context(app.state.mcp_session_manager.run())
         try:
             yield
         finally:
-            if warmup is not None and not warmup.done():
+            for warmup in warmups:
                 warmup.cancel()
             if app.state.worker is not None:
                 await app.state.worker.stop()
@@ -97,7 +114,10 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
-    routers = (health, collections, documents, jobs, search, ask, explore, traces, evals, api_keys)
+    app.add_middleware(VercelTokenMiddleware)
+    routers = (
+        health, collections, documents, jobs, search, ask, voice, explore, traces, evals, api_keys,
+    )  # fmt: skip
     for module in routers:
         app.include_router(module.router)
     _mount_mcp(app)

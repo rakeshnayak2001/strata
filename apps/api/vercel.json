@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "strata/api/main.py": {
+      "maxDuration": 300,
+      "excludeFiles": "{tests/**,.venv/**}"
+    }
+  }
+}

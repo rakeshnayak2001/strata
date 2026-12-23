@@ -10,6 +10,10 @@ A trace is one row per request in `traces`, holding a flat list of spans:
     │  ├─ retrieval:vector / bm25 / fuse / rerank
     ...
 
+A spoken question adds `voice:stt`, `voice:spoken_version`, `voice:first_audio`
+and `voice:tts` spans to the same trace, which then starts when the user stops
+talking.
+
 Spans are positioned by `start_ms` (offset from the request start), so the
 UI can draw a waterfall. The retrieved chunk ids are stored on the request
 span, which is what you need to debug a bad answer ("was the right passage
@@ -160,6 +164,39 @@ class TraceBuilder:
         for span in self.spans:
             span["parent"] = span.get("parent") or "root"
         return [root, *sorted(self.spans, key=lambda s: s["start_ms"])]
+
+
+async def extend_trace(
+    sessionmaker: async_sessionmaker[AsyncSession],
+    trace_id: uuid.UUID,
+    builder: TraceBuilder,
+    *,
+    since: int,
+    cost_usd: float = 0.0,
+    attrs: dict[str, Any] | None = None,
+) -> None:
+    """Add the spans recorded after a trace was stored (everything from index
+    `since`), and stretch the request to cover them. Voice needs this: the answer
+    is stored before it is spoken."""
+    try:
+        async with sessionmaker() as session:
+            row = await session.get(Trace, trace_id, with_for_update=True)
+            if row is None:
+                return
+            root, *spans = row.spans
+            added = [{**s, "parent": s.get("parent") or "root"} for s in builder.spans[since:]]
+            duration = builder._offset_ms(time.time())
+            root = {
+                **root,
+                "duration_ms": duration,
+                "attrs": {**root.get("attrs", {}), **(attrs or {})},
+            }
+            row.spans = [root, *sorted([*spans, *added], key=lambda s: s["start_ms"])]
+            row.duration_ms = duration
+            row.cost_usd = round(row.cost_usd + cost_usd, 6)
+            await session.commit()
+    except Exception:
+        logger.exception("failed to extend trace")
 
 
 async def save_trace(

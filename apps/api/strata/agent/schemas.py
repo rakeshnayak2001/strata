@@ -49,6 +49,19 @@ class Critique(BaseModel):
     )
 
 
+class SpokenDraftSentence(BaseModel):
+    text: str = Field(description="One plain sentence, without citation markers")
+    citations: list[int] = Field(description="Numbers of the citations that support it")
+
+
+class SpokenDraft(BaseModel):
+    sentences: list[SpokenDraftSentence] = Field(min_length=1, max_length=4)
+
+
+class SpokenCheck(BaseModel):
+    supported: list[bool] = Field(description="One verdict per sentence, in order")
+
+
 class Citation(BaseModel):
     number: int
     chunk_id: uuid.UUID

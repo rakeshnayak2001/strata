@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import re
 import uuid
+from collections.abc import Sequence
 from functools import lru_cache
 from typing import Any
 
@@ -54,6 +55,13 @@ def _base(collection_id: uuid.UUID, filters: RetrievalFilters | None) -> Select[
     if filters.date_to:
         query = query.where(Document.doc_date <= filters.date_to)
     return query
+
+
+async def load_chunks(session: AsyncSession, ids: Sequence[uuid.UUID]) -> list[RetrievedChunk]:
+    """Chunks by id, e.g. the passages a cached answer cites."""
+    query = select(*_COLUMNS).join(Document, Document.id == Chunk.document_id)
+    rows = (await session.execute(query.where(Chunk.id.in_(ids)))).all()
+    return [RetrievedChunk.from_row(row) for row in rows]
 
 
 @lru_cache(maxsize=4)

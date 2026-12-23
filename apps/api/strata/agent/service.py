@@ -88,6 +88,7 @@ class AgentService:
         persist: bool = True,
         replay_cache: bool = False,
         state_sink: dict[str, Any] | None = None,
+        trace: TraceBuilder | None = None,
     ) -> AsyncIterator[dict[str, Any]]:
         """Yield agent events; the last one is `{"type": "answer", ...}`.
 
@@ -97,10 +98,14 @@ class AgentService:
         every case measures the real pipeline.
 
         `state_sink`, if given, receives the graph's final state (including the
-        retrieved `context`), which the eval harness needs to judge faithfulness.
+        retrieved `context`), which the eval harness needs to judge faithfulness,
+        and the `conversation_id` as soon as it is known.
+
+        `trace` continues a trace the caller already started, so time spent before
+        the agent (speech-to-text) is part of the same request.
         """
         started = time.perf_counter()
-        trace = TraceBuilder("ask")
+        trace = trace or TraceBuilder("ask")
         if persist:
             conversation = await self._conversation(conversation_id, collection, user_id)
         else:
@@ -108,6 +113,9 @@ class AgentService:
             conversation = Conversation(
                 id=uuid.uuid4(), user_id=user_id, collection_id=collection.id
             )
+
+        if state_sink is not None:
+            state_sink["conversation_id"] = conversation.id
 
         with usage_scope() as ledger:
             try:
@@ -353,6 +361,11 @@ class AgentService:
             session.add(row)
             await session.commit()
             return row.id
+
+    def remember_interrupted(self, conversation_id: uuid.UUID, question: str) -> None:
+        """The user cut this question off. Keep it in memory, so "what about for
+        High Court judges?" still has something to refer to."""
+        self._remember(conversation_id, question, "(The user interrupted before the answer.)")
 
     def _remember(
         self, conversation_id: uuid.UUID, question: str, answer: str

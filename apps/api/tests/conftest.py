@@ -17,6 +17,8 @@ os.environ["RATE_LIMIT_SEARCH_PER_MIN"] = "0"
 os.environ["RATE_LIMIT_INGEST_PER_MIN"] = "0"
 # Off unless a test enables it, so asking the same question twice runs the agent twice.
 os.environ["SEMANTIC_CACHE_ENABLED"] = "false"
+# Voice tests pass in their own fake providers.
+os.environ["STT_PROVIDER"] = os.environ["TTS_PROVIDER"] = ""
 os.environ.setdefault(
     "DATABASE_URL", "postgresql+asyncpg://postgres:postgres@localhost:5432/strata"
 )
@@ -24,12 +26,15 @@ os.environ.setdefault(
 from strata.config import get_settings
 from strata.db import session as db_session
 from strata.providers import factory
+from strata.voice import factory as voice_factory
 
 
 def _clear_caches() -> None:
     get_settings.cache_clear()
     factory.get_llm.cache_clear()
     factory.get_embeddings.cache_clear()
+    voice_factory.get_stt.cache_clear()
+    voice_factory.get_tts.cache_clear()
 
 
 @pytest.fixture(autouse=True)
