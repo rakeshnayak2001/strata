@@ -380,8 +380,9 @@ async def test_access_is_checked(dial: Dial, live_url: str, collection_id: str) 
     with pytest.raises(InvalidStatus):  # another site's page can't open a socket
         async with dial(origin="https://evil.example"):
             pass
-    async with dial(origin="http://localhost:3000") as caller:
-        await caller.until("ready")
+    for origin in ("http://localhost:3000", live_url):  # the web app, wherever it is served
+        async with dial(origin=origin) as caller:
+            await caller.until("ready")
 
     url = f"{live_url.replace('http', 'ws')}/collections/{collection_id}/voice"
     async with connect(url, proxy=None) as socket:

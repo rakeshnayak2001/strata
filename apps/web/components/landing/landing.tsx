@@ -11,7 +11,7 @@ import { LetterPortal } from "@/components/effects/letter-portal";
 import { SmoothScroll } from "@/components/effects/smooth-scroll";
 import { AppPreview } from "@/components/landing/app-preview";
 import { CopyButton } from "@/components/ui/primitives";
-import { API_URL, api } from "@/lib/api";
+import { api, useApiUrl } from "@/lib/api";
 import { num, pct } from "@/lib/format";
 import { useAnimatedScene } from "@/lib/motion";
 
@@ -97,10 +97,11 @@ function Numbers() {
 export function Landing() {
   const hero = useRef<HTMLElement>(null);
   const animated = useAnimatedScene();
+  const apiUrl = useApiUrl();
   const mcpConfig = JSON.stringify(
     {
       mcpServers: {
-        strata: { url: `${API_URL}/mcp/`, headers: { Authorization: "Bearer sk_strata_…" } },
+        strata: { url: `${apiUrl}/mcp/`, headers: { Authorization: "Bearer sk_strata_…" } },
       },
     },
     null,
