@@ -1,0 +1,306 @@
+{
+  "source": "synthetic",
+  "description": "Piper en_GB-vctk-medium, VCTK speakers with an Indian accent",
+  "clips": [
+    {
+      "id": "pres-term",
+      "file": "pres-term.ogg",
+      "speaker": "p248",
+      "accent": "Indian"
+    },
+    {
+      "id": "vp-election",
+      "file": "vp-election.ogg",
+      "speaker": "p251",
+      "accent": "Indian"
+    },
+    {
+      "id": "double-jeopardy",
+      "file": "double-jeopardy.ogg",
+      "speaker": "p376",
+      "accent": "Indian"
+    },
+    {
+      "id": "self-incrimination",
+      "file": "self-incrimination.ogg",
+      "speaker": "p248",
+      "accent": "Indian"
+    },
+    {
+      "id": "arrest-24h",
+      "file": "arrest-24h.ogg",
+      "speaker": "p251",
+      "accent": "Indian"
+    },
+    {
+      "id": "untouchability",
+      "file": "untouchability.ogg",
+      "speaker": "p376",
+      "accent": "Indian"
+    },
+    {
+      "id": "child-labour",
+      "file": "child-labour.ogg",
+      "speaker": "p248",
+      "accent": "Indian"
+    },
+    {
+      "id": "education-age",
+      "file": "education-age.ogg",
+      "speaker": "p251",
+      "accent": "Indian"
+    },
+    {
+      "id": "art32",
+      "file": "art32.ogg",
+      "speaker": "p376",
+      "accent": "Indian"
+    },
+    {
+      "id": "art19",
+      "file": "art19.ogg",
+      "speaker": "p248",
+      "accent": "Indian"
+    },
+    {
+      "id": "titles",
+      "file": "titles.ogg",
+      "speaker": "p251",
+      "accent": "Indian"
+    },
+    {
+      "id": "legal-aid",
+      "file": "legal-aid.ogg",
+      "speaker": "p376",
+      "accent": "Indian"
+    },
+    {
+      "id": "duty-environment",
+      "file": "duty-environment.ogg",
+      "speaker": "p248",
+      "accent": "Indian"
+    },
+    {
+      "id": "ucc",
+      "file": "ucc.ogg",
+      "speaker": "p251",
+      "accent": "Indian"
+    },
+    {
+      "id": "judiciary-separation",
+      "file": "judiciary-separation.ogg",
+      "speaker": "p376",
+      "accent": "Indian"
+    },
+    {
+      "id": "monuments",
+      "file": "monuments.ogg",
+      "speaker": "p248",
+      "accent": "Indian"
+    },
+    {
+      "id": "session-gap",
+      "file": "session-gap.ogg",
+      "speaker": "p251",
+      "accent": "Indian"
+    },
+    {
+      "id": "lok-sabha-term",
+      "file": "lok-sabha-term.ogg",
+      "speaker": "p376",
+      "accent": "Indian"
+    },
+    {
+      "id": "rajya-sabha-size",
+      "file": "rajya-sabha-size.ogg",
+      "speaker": "p248",
+      "accent": "Indian"
+    },
+    {
+      "id": "rs-min-age",
+      "file": "rs-min-age.ogg",
+      "speaker": "p251",
+      "accent": "Indian"
+    },
+    {
+      "id": "money-bill",
+      "file": "money-bill.ogg",
+      "speaker": "p376",
+      "accent": "Indian"
+    },
+    {
+      "id": "ordinance",
+      "file": "ordinance.ogg",
+      "speaker": "p248",
+      "accent": "Indian"
+    },
+    {
+      "id": "sc-appointment",
+      "file": "sc-appointment.ogg",
+      "speaker": "p251",
+      "accent": "Indian"
+    },
+    {
+      "id": "sc-retirement",
+      "file": "sc-retirement.ogg",
+      "speaker": "p376",
+      "accent": "Indian"
+    },
+    {
+      "id": "hc-retirement",
+      "file": "hc-retirement.ogg",
+      "speaker": "p248",
+      "accent": "Indian"
+    },
+    {
+      "id": "governor-appointment",
+      "file": "governor-appointment.ogg",
+      "speaker": "p251",
+      "accent": "Indian"
+    },
+    {
+      "id": "president-pardon",
+      "file": "president-pardon.ogg",
+      "speaker": "p376",
+      "accent": "Indian"
+    },
+    {
+      "id": "governor-pardon",
+      "file": "governor-pardon.ogg",
+      "speaker": "p248",
+      "accent": "Indian"
+    },
+    {
+      "id": "cag",
+      "file": "cag.ogg",
+      "speaker": "p251",
+      "accent": "Indian"
+    },
+    {
+      "id": "finance-commission",
+      "file": "finance-commission.ogg",
+      "speaker": "p376",
+      "accent": "Indian"
+    },
+    {
+      "id": "election-commission",
+      "file": "election-commission.ogg",
+      "speaker": "p248",
+      "accent": "Indian"
+    },
+    {
+      "id": "voting-age",
+      "file": "voting-age.ogg",
+      "speaker": "p251",
+      "accent": "Indian"
+    },
+    {
+      "id": "official-language",
+      "file": "official-language.ogg",
+      "speaker": "p376",
+      "accent": "Indian"
+    },
+    {
+      "id": "national-emergency",
+      "file": "national-emergency.ogg",
+      "speaker": "p248",
+      "accent": "Indian"
+    },
+    {
+      "id": "presidents-rule",
+      "file": "presidents-rule.ogg",
+      "speaker": "p251",
+      "accent": "Indian"
+    },
+    {
+      "id": "financial-emergency",
+      "file": "financial-emergency.ogg",
+      "speaker": "p376",
+      "accent": "Indian"
+    },
+    {
+      "id": "amendment",
+      "file": "amendment.ogg",
+      "speaker": "p248",
+      "accent": "Indian"
+    },
+    {
+      "id": "property",
+      "file": "property.ogg",
+      "speaker": "p251",
+      "accent": "Indian"
+    },
+    {
+      "id": "panchayat-term",
+      "file": "panchayat-term.ogg",
+      "speaker": "p376",
+      "accent": "Indian"
+    },
+    {
+      "id": "panchayat-women",
+      "file": "panchayat-women.ogg",
+      "speaker": "p248",
+      "accent": "Indian"
+    },
+    {
+      "id": "citizenship-commencement",
+      "file": "citizenship-commencement.ogg",
+      "speaker": "p251",
+      "accent": "Indian"
+    },
+    {
+      "id": "citizenship-law",
+      "file": "citizenship-law.ogg",
+      "speaker": "p376",
+      "accent": "Indian"
+    },
+    {
+      "id": "new-states",
+      "file": "new-states.ogg",
+      "speaker": "p248",
+      "accent": "Indian"
+    },
+    {
+      "id": "bharat",
+      "file": "bharat.ogg",
+      "speaker": "p251",
+      "accent": "Indian"
+    },
+    {
+      "id": "multi-retirement",
+      "file": "multi-retirement.ogg",
+      "speaker": "p376",
+      "accent": "Indian"
+    },
+    {
+      "id": "multi-pardon",
+      "file": "multi-pardon.ogg",
+      "speaker": "p248",
+      "accent": "Indian"
+    },
+    {
+      "id": "multi-terms",
+      "file": "multi-terms.ogg",
+      "speaker": "p251",
+      "accent": "Indian"
+    },
+    {
+      "id": "oos-gst-rate",
+      "file": "oos-gst-rate.ogg",
+      "speaker": "p376",
+      "accent": "Indian"
+    },
+    {
+      "id": "oos-election-winner",
+      "file": "oos-election-winner.ogg",
+      "speaker": "p248",
+      "accent": "Indian"
+    },
+    {
+      "id": "oos-capital",
+      "file": "oos-capital.ogg",
+      "speaker": "p251",
+      "accent": "Indian"
+    }
+  ]
+}

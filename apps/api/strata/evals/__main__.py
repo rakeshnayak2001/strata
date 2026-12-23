@@ -173,6 +173,62 @@ async def cmd_benchmark(args: argparse.Namespace) -> int:
     return 0
 
 
+async def cmd_voice(args: argparse.Namespace) -> int:
+    from strata.evals import voice
+
+    golden = load_dataset(args.dataset)
+    manifest, clips = await asyncio.to_thread(voice.load_clips, args.set)
+    clips = clips[: args.limit]
+    name = "voice" if args.set == "synthetic" else f"voice-{args.set}"
+    if args.url:
+        rows = await voice.measure_latency(args.url, clips, pause_s=args.pause)
+        run = {
+            **voice.stamp(),
+            "label": args.label,
+            "summary": voice.summarise_latency(rows),
+            "turns": rows,
+        }
+        path = await asyncio.to_thread(voice.update_report, name, latency={args.label: run})
+        print(json.dumps(run["summary"], indent=2))
+        print(f"report: {path}")
+        return 0
+
+    from strata.voice.factory import get_stt
+
+    stt = get_stt()
+    if stt is None or stt.name == "fake":
+        raise ValueError("Set STT_PROVIDER to a real speech-to-text provider")
+    runner = await _runner("hybrid_rerank", None)
+    runner.matcher = SourceMatcher.from_markdown_dir(golden.corpus_dir)
+    collection, _ = await prepare_collection(
+        get_sessionmaker(), golden, "recursive", get_embeddings()
+    )
+    models = _models(False)
+    transcription: dict[str, Any] = {}
+    retrieval = {"typed": await voice.score_retrieval(runner, golden, collection, None, models)}
+    for label, snr in (
+        ("clean", None),
+        (f"with noise ({voice.NOISE_SNR_DB:.0f} dB SNR)", voice.NOISE_SNR_DB),
+    ):
+        heard = await voice.transcribe(stt, golden, clips, snr_db=snr)
+        transcription[label] = voice.score_transcripts(heard)
+        retrieval[f"spoken, {label}"] = await voice.score_retrieval(
+            runner, golden, collection, heard, models
+        )
+        print(f"{label}: WER {transcription[label]['wer']:.3f}  {retrieval[f'spoken, {label}']}")
+    speech = {
+        **voice.stamp(),
+        "stt": f"{stt.name}/{stt.model}",
+        "models": models,
+        "clips": voice.describe(manifest, clips),
+        "transcription": transcription,
+        "retrieval": retrieval,
+    }
+    if not args.no_save:
+        print(f"report: {await asyncio.to_thread(voice.update_report, name, speech=speech)}")
+    return 0
+
+
 class DraftCase(BaseModel):
     question: str
     answer: str
@@ -275,6 +331,15 @@ def main(argv: list[str] | None = None) -> int:
     gen.add_argument("--seed", type=int, default=7)
     gen.add_argument("--out", default=str(DATASETS_DIR / "draft.json"))
 
+    spoken = sub.add_parser("voice", help="spoken against typed questions, and latency")
+    spoken.add_argument("--dataset", default="constitution")
+    spoken.add_argument("--set", default="synthetic", help="folder in evals/voice/")
+    spoken.add_argument("--limit", type=int, help="only the first N clips")
+    spoken.add_argument("--url", help="measure latency against this ws(s)://…/voice endpoint")
+    spoken.add_argument("--label", default="local", help="what was measured, for the report")
+    spoken.add_argument("--pause", type=float, default=0.0, help="seconds between questions")
+    spoken.add_argument("--no-save", action="store_true")
+
     args = parser.parse_args(argv)
     if getattr(args, "replay", None) is not None and (
         args.replay < 1 or get_settings().llm_provider == "fake"
@@ -282,7 +347,8 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("Replay requires a positive count and a real LLM")
     from strata.providers.embeddings.local import HashEmbeddings
 
-    if args.command != "generate" and isinstance(get_embeddings(), HashEmbeddings):
+    remote = args.command == "voice" and args.url
+    if args.command != "generate" and not remote and isinstance(get_embeddings(), HashEmbeddings):
         parser.error("Evaluation requires real embeddings. Use pytest for offline tests.")
     if (
         args.command == "generate" or getattr(args, "config", "") == "agent"
@@ -294,6 +360,7 @@ def main(argv: list[str] | None = None) -> int:
         "gate": cmd_gate,
         "benchmark": cmd_benchmark,
         "generate": cmd_generate,
+        "voice": cmd_voice,
     }
 
     async def go() -> int:
