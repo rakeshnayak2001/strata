@@ -18,6 +18,7 @@ from strata.api.routes import (
     collections,
     documents,
     evals,
+    explore,
     health,
     jobs,
     search,
@@ -96,7 +97,7 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
-    routers = (health, collections, documents, jobs, search, ask, traces, evals, api_keys)
+    routers = (health, collections, documents, jobs, search, ask, explore, traces, evals, api_keys)
     for module in routers:
         app.include_router(module.router)
     _mount_mcp(app)

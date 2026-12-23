@@ -89,6 +89,7 @@ class Retriever:
 
         async def run_vector() -> list[RetrievedChunk]:
             vector = await timed("embed", lambda: self.embedder.embed_query(query))
+            result.query_vector = vector
             async with self.sessionmaker() as session:
                 return await timed(
                     "vector",

@@ -245,3 +245,20 @@ key in component memory and clears the displayed value on revocation.
 The Playwright test creates a uniquely named collection and key, exercises
 upload, chat, traces and both setup views, then removes its own test data.
 Run it against a disposable local API with offline providers.
+
+## Phase 9 · Visualizing retrieval
+
+The particle stack runs in a vertex shader. The browser sends pointer and
+time uniforms instead of moving every point on the main thread. The pipeline
+and letter transition follow scroll progress so they reverse naturally.
+
+PCA lets the API reuse the same mean, axes and scale for new queries. A
+query can therefore appear immediately without refitting. The retrieval
+links come from full-dimensional search. Apparent proximity in three
+dimensions can mislead, so the explorer also reports retained variance.
+The fit runs off the event loop. Its cache holds at most 16 collections,
+each sampled by stable UUID order up to 5,000 points. A count or newest
+chunk change invalidates the fit. Missing axes are zero for tiny collections.
+
+Reduced motion and browsers without WebGL get a static SVG document and
+a keyboard-accessible two-axis projection with the same retrieval links.
