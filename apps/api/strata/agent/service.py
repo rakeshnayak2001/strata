@@ -4,6 +4,7 @@ the eval harness, so all three measure exactly the same thing."""
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import time
 import uuid
@@ -24,6 +25,18 @@ from strata.providers.usage import UsageLedger, usage_label, usage_scope
 from strata.retrieval.types import RetrievalFilters, RetrievalMode
 
 logger = logging.getLogger(__name__)
+
+# Memory updates still being written, by conversation. The answer is sent before
+# its turn is summarised, so a client can follow up (or hang up) first. Updates
+# therefore run in their own task, and the next turn waits for the pending one.
+_pending_memory: dict[uuid.UUID, asyncio.Task[None]] = {}
+MEMORY_WAIT_S = 10.0
+
+
+async def _settle_memory(conversation_id: uuid.UUID) -> None:
+    task = _pending_memory.get(conversation_id)
+    if task is not None:
+        await asyncio.wait({task}, timeout=MEMORY_WAIT_S)
 
 
 class AgentService:
@@ -46,6 +59,8 @@ class AgentService:
         """Continue the caller's conversation, or start a new one. An id that
         belongs to another user or collection silently starts a new one, so
         memory can never leak across users."""
+        if conversation_id is not None:
+            await _settle_memory(conversation_id)
         async with self.sessionmaker() as session:
             if conversation_id is not None:
                 existing = await session.get(Conversation, conversation_id)
@@ -290,12 +305,12 @@ class AgentService:
                 self.sessionmaker, trace, spans,
                 user_id=user_id, query_id=answer.query_id, ledger=ledger, status="ok",
             )  # fmt: skip
+        # The summary call adds no latency the user waits for: it runs beside the
+        # answer, in a task that outlives a client closing the stream. A cache hit
+        # still extends the conversation, so follow-ups resolve against it.
+        update = self._remember(conversation.id, question, answer.answer)
         yield {"type": "answer", **answer.model_dump(mode="json")}
-
-        # Memory is updated after the answer has been sent, so the summary
-        # call adds no latency the user waits for. A cache hit still extends
-        # the conversation, so follow-ups resolve against it.
-        await self._update_memory(conversation, question, answer.answer)
+        await asyncio.wait({update})
 
     async def ask(self, collection: Collection, question: str, **kwargs: Any) -> AgentAnswer:
         """Non-streaming convenience wrapper (MCP tool, evals)."""
@@ -339,11 +354,38 @@ class AgentService:
             await session.commit()
             return row.id
 
-    async def _update_memory(self, conversation: Conversation, question: str, answer: str) -> None:
+    def _remember(
+        self, conversation_id: uuid.UUID, question: str, answer: str
+    ) -> asyncio.Task[None]:
+        previous = _pending_memory.get(conversation_id)
+        task = asyncio.create_task(self._update_memory(conversation_id, question, answer, previous))
+        _pending_memory[conversation_id] = task
+
+        def finished(done: asyncio.Task[None]) -> None:
+            if _pending_memory.get(conversation_id) is done:
+                del _pending_memory[conversation_id]
+            if not done.cancelled() and (error := done.exception()) is not None:
+                logger.error("memory update failed", exc_info=error)
+
+        task.add_done_callback(finished)
+        return task
+
+    async def _update_memory(
+        self,
+        conversation_id: uuid.UUID,
+        question: str,
+        answer: str,
+        previous: asyncio.Task[None] | None = None,
+    ) -> None:
+        if previous is not None:  # turns are summarised in order
+            await asyncio.wait({previous}, timeout=MEMORY_WAIT_S)
+        async with self.sessionmaker() as session:
+            row = await session.get(Conversation, conversation_id)
+            before = row.summary if row is not None else None
         try:
             with usage_label("memory"):
                 summary = await self.agent.llm.complete(
-                    prompts.summarize_messages(conversation.summary, question, answer),
+                    prompts.summarize_messages(before, question, answer),
                     temperature=0.0,
                     max_tokens=250,
                 )
@@ -351,7 +393,7 @@ class AgentService:
             logger.warning("memory summary failed (%s); keeping the previous summary", exc)
             return
         async with self.sessionmaker() as session:
-            row = await session.get(Conversation, conversation.id)
+            row = await session.get(Conversation, conversation_id)
             if row is not None:
                 row.summary = summary.text.strip()[:2000]
                 row.turns += 1
