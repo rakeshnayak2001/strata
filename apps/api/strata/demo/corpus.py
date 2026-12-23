@@ -203,8 +203,15 @@ async def ingest_markdown_dir(
             .join(Document, Document.id == Job.document_id)
             .where(Document.collection_id == collection.id, Job.status == "failed")
         )
+        reason = await session.scalar(
+            select(Job.error)
+            .join(Document, Document.id == Job.document_id)
+            .where(Document.collection_id == collection.id, Job.status == "failed")
+            .limit(1)
+        )
     if failed or documents != len(files) or not chunks:
         raise RuntimeError(
             f"Incomplete corpus: {documents} indexed of {len(files)}, {failed} failed"
+            + (f". First error: {reason}" if reason else "")
         )
     return IngestStats(int(documents or 0), int(chunks or 0), queued, int(failed or 0))
