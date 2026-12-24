@@ -187,7 +187,7 @@ function BenchmarkView({ bench }: { bench: Benchmark }) {
   const lift = base?.mrr && best?.mrr ? (best.mrr - base.mrr) / base.mrr : null;
   return (
     <div className="flex flex-col gap-6">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Stat
           label="hit@1 · hybrid+rerank"
           value={pct(best?.["hit@1"])}
@@ -205,7 +205,7 @@ function BenchmarkView({ bench }: { bench: Benchmark }) {
         />
         <Stat label="p50 latency" value={ms(best?.latency_p50_ms)} hint="CPU-only cross-encoder" />
       </div>
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <MetricBars bench={bench} metric="mrr" label="Mean reciprocal rank" />
         <MetricBars bench={bench} metric="hit@1" label="Right source ranked first (hit@1)" />
       </div>

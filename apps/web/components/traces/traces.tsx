@@ -226,7 +226,7 @@ export function Traces() {
           hint={s ? `abstained on ${pct(s.abstention_rate)}` : undefined}
         />
       </div>
-      <div className="grid gap-6 lg:grid-cols-[340px_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[340px_minmax(0,1fr)]">
         <Card className="max-h-[70dvh] overflow-y-auto p-2">
           {list.isLoading ? (
             <div className="p-4">
