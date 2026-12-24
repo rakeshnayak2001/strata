@@ -363,6 +363,8 @@ Audio is raw 16-bit PCM both ways. Any chunk boundary is valid, so nothing waits
 
 Browsers can't set headers on a WebSocket, so credentials travel in the first message. A URL would put them in access logs. CORS doesn't cover WebSockets either, so the route checks `Origin` itself.
 
+One clause of a statute can take a minute to read. When a sentence is longer than 70 words, only its opening is spoken, up to a colon or semicolon, and the listener is told that there is more on the screen, since what follows may be an exception. The opening counts as a new sentence, so it has to pass the check itself.
+
 ### Interruptions
 
 "Stop" has to reach four places, and the order matters:
