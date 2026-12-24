@@ -787,8 +787,10 @@ export function Chat() {
             {voice.info && !voice.unsupported && <TalkButton voice={voice} />}
           </form>
           {access.data?.quotes_only && (
-            <p className="text-muted px-4 pb-1 text-[11px]">
-              No language model is running here, so answers are quoted from the documents.
+            // Goes away by itself once the API has a language model.
+            <p className="text-muted flex flex-wrap items-center gap-2 px-4 pb-1 text-[11px]">
+              <Badge tone="accent">AI-written answers: coming soon</Badge>
+              For now, answers are quoted from the documents.
             </p>
           )}
           {voice.info && (
