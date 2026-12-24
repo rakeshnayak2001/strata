@@ -2,16 +2,18 @@
 
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { AnimatePresence, motion } from "motion/react";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 
-import { JellyList } from "@/components/effects/jelly-scroll";
-import { Badge, Button, Card, Empty, Eyebrow, Spinner } from "@/components/ui/primitives";
+import { Icon } from "@/components/ui/icons";
+import { Button, Empty, Input, Spinner, Status } from "@/components/ui/primitives";
 import { SourceSpace } from "@/components/voice/source-space";
 import { TalkButton, VoiceStatus } from "@/components/voice/talk-button";
 import { ApiError, api } from "@/lib/api";
 import { useCollection } from "@/lib/collection";
+import { evidenceIn } from "@/lib/evidence";
 import { cx, ms, pct, usd } from "@/lib/format";
+import { layerOf, layerStyle, shortSource } from "@/lib/layers";
+import { useLayers, useMarks } from "@/lib/layers-context";
 import type {
   AgentAnswer,
   AskEvent,
@@ -77,9 +79,8 @@ function newTurn(id: string, question: string, voice: VoiceTurn | null = null): 
 
 const EXAMPLES = [
   "Can a person be tried twice for the same crime?",
-  "Compare the retirement ages of Supreme Court and High Court judges.",
-  "What duty do citizens have towards the environment?",
-  "When can a national emergency be declared?",
+  "Who appoints the Governor of a State?",
+  "What is the official language of the Union?",
   "What is the GST rate on gold jewellery?",
 ];
 
@@ -101,15 +102,15 @@ const PIPELINE: NodeName[] = [
   "finalize",
 ];
 const LABELS: Record<NodeName, string> = {
-  router: "Route",
-  planner: "Plan",
-  retriever: "Retrieve",
-  select: "Select context",
-  generator: "Generate",
-  critic: "Critique",
-  refine: "Refine query",
-  finalize: "Finalize",
-  abstain: "Abstain",
+  router: "Read the question",
+  planner: "Plan the search",
+  retriever: "Search",
+  select: "Choose passages",
+  generator: "Write the answer",
+  critic: "Check every sentence",
+  refine: "Search again",
+  finalize: "Attach sources",
+  abstain: "Decline to answer",
   small_talk: "Small talk",
 };
 
@@ -206,7 +207,24 @@ function reduce(turn: Turn, event: AskEvent): Turn {
   }
 }
 
-/** Render [n] markers as citation chips linked to the sources panel. */
+/** A source's number on its layer: the same colour and hatch as in the column. */
+function LayerNumber({ n, documentId }: { n: number; documentId: string }) {
+  const index = useLayers().indexOf(documentId);
+  return (
+    <span
+      className={cx(
+        "border-ink inline-flex size-7 shrink-0 items-center justify-center rounded border",
+      )}
+      style={layerStyle(index)}
+    >
+      <span className="bg-ground text-ink rounded-sm px-1 text-[13px] leading-[1.2] font-bold">
+        {n}
+      </span>
+    </span>
+  );
+}
+
+/** The answer, with its [n] markers as buttons that point at their source. */
 function AnswerText({
   text,
   citations,
@@ -218,30 +236,37 @@ function AnswerText({
   onHover: (n: number | null) => void;
   active: number | null;
 }) {
-  const known = new Set(citations.map((c) => c.number));
-  const parts = text.split(/(\[\d+\])/g);
+  const { indexOf } = useLayers();
+  const known = new Map(citations.map((c) => [c.number, c]));
+  const parts = text.split(/(\s*\[\d+\])/g);
   return (
-    <p className="leading-relaxed whitespace-pre-wrap">
+    <p className="text-lg leading-relaxed whitespace-pre-wrap">
       {parts.map((part, i) => {
-        const match = part.match(/^\[(\d+)\]$/);
+        const match = part.match(/^\s*\[(\d+)\]$/);
         if (!match) return <Fragment key={i}>{part}</Fragment>;
         const n = Number(match[1]);
+        const source = known.get(n);
+        const layer = source && layerOf(indexOf(source.document_id));
         return (
           <button
             key={i}
             type="button"
+            aria-label={
+              source
+                ? `Source ${n}: ${source.heading_path.at(-1) ?? source.document_title}`
+                : `Source ${n}`
+            }
             onMouseEnter={() => onHover(n)}
             onMouseLeave={() => onHover(null)}
             onFocus={() => onHover(n)}
             onBlur={() => onHover(null)}
             className={cx(
-              "mx-0.5 inline-flex h-5 min-w-5 -translate-y-0.5 items-center justify-center rounded-md px-1 font-mono text-[11px] transition-colors",
-              active === n
-                ? "bg-amber text-ink"
-                : known.has(n)
-                  ? "bg-amber/15 text-amber"
-                  : "bg-line text-muted",
+              "border-ink ml-1 inline-flex h-6 min-w-6 -translate-y-px items-center justify-center rounded border px-1 text-sm leading-none font-bold transition-transform",
+              !layer && "bg-tint",
+              layer?.dark && "text-white",
+              active === n && "scale-125",
             )}
+            style={layer && { backgroundColor: layer.color }}
           >
             {n}
           </button>
@@ -253,42 +278,35 @@ function AnswerText({
 
 function NodeDetail({ run }: { run: NodeRun }) {
   const o = run.output;
-  if (run.error) return <p className="text-xs text-red-300">{run.error}</p>;
+  if (run.error) return <p className="text-fail text-sm">{run.error}</p>;
   if (!o) return null;
   const lines: ReactNode[] = [];
-  if (o.route)
-    lines.push(
-      <>
-        route: <span className="text-paper">{o.route}</span>
-      </>,
-    );
   if (o.standalone_question && run.node === "router") lines.push(<>“{o.standalone_question}”</>);
-  if (o.sub_queries && run.node === "planner") lines.push(...o.sub_queries.map((q) => <>→ {q}</>));
-  if (o.retrieved)
+  if (o.sub_queries && run.node === "planner") lines.push(...o.sub_queries.map((q) => <>“{q}”</>));
+  if (o.retrieved?.length) {
+    const found = o.retrieved.reduce((a, b) => a + b, 0);
     lines.push(
-      <>
-        {`${o.retrieved.reduce((a, b) => a + b, 0)} candidates for ${o.retrieved.length} ${
-          o.retrieved.length === 1 ? "query" : "queries"
-        }`}
-      </>,
+      <>{`${found} candidates from ${o.retrieved.length} ${o.retrieved.length === 1 ? "search" : "searches"}`}</>,
     );
-  if (o.context) lines.push(<>{o.context.length} passages selected</>);
+  }
+  if (o.context) lines.push(<>{o.context.length} passages kept</>);
   if (o.claims)
     lines.push(
       ...o.claims.map((c, i) => (
         <span
           key={i}
           title={c.claim}
-          className={cx("line-clamp-2", c.supported ? "text-emerald-300" : "text-red-300")}
+          className={cx("flex gap-1.5", c.supported ? "text-pass" : "text-fail")}
         >
-          {c.supported ? "✓" : "✗"} {c.claim}
+          <Icon name={c.supported ? "check" : "cross"} className="mt-0.5" />
+          <span className="line-clamp-2">{c.claim}</span>
         </span>
       )),
     );
-  if (o.refined_query) lines.push(<>refined: “{o.refined_query}”</>);
-  if (o.groundedness != null) lines.push(<>groundedness {pct(o.groundedness)}</>);
+  if (o.refined_query) lines.push(<>New search: “{o.refined_query}”</>);
+  if (!lines.length) return null;
   return (
-    <ul className="text-muted mt-1 flex flex-col gap-0.5 text-[11px] leading-snug">
+    <ul className="text-soft flex flex-col gap-1 text-sm leading-snug">
       {lines.map((l, i) => (
         <li key={i}>{l}</li>
       ))}
@@ -296,65 +314,33 @@ function NodeDetail({ run }: { run: NodeRun }) {
   );
 }
 
-function Timeline({ turn }: { turn: Turn | null }) {
-  if (!turn) {
+function Steps({ turn }: { turn: Turn }) {
+  if (turn.cache)
     return (
-      <ol className="flex flex-col gap-2">
-        {PIPELINE.map((n) => (
-          <li key={n} className="text-muted flex items-center gap-3 text-sm">
-            <span className="bg-line size-2 rounded-full" /> {LABELS[n]}
-          </li>
-        ))}
-      </ol>
+      <p className="text-soft text-[15px]">
+        Answered from the cache in {ms(turn.cache.lookup_ms)}. The same question had already been
+        checked.
+      </p>
     );
-  }
-  if (turn.cache) {
-    return (
-      <div className="flex flex-col gap-2 text-sm">
-        <p className="flex items-center gap-2">
-          <span className="size-2 rounded-full bg-emerald-400" /> Semantic cache hit
-        </p>
-        <p className="text-muted text-xs">
-          Cache match at similarity {turn.cache.similarity.toFixed(3)} in {ms(turn.cache.lookup_ms)}
-          . No model calls were made.
-        </p>
-      </div>
-    );
-  }
-  const ran = turn.nodes;
-  const seen = new Set(ran.map((r) => r.node));
+  const seen = new Set(turn.nodes.map((r) => r.node));
   const upcoming = turn.done ? [] : PIPELINE.filter((n) => !seen.has(n));
   return (
-    <ol className="relative flex flex-col gap-3">
-      <span className="bg-line absolute top-2 bottom-2 left-[3px] w-px" aria-hidden />
-      {ran.map((r, i) => (
-        <motion.li
-          key={`${r.node}-${i}`}
-          initial={{ opacity: 0, x: -6 }}
-          animate={{ opacity: 1, x: 0 }}
-          className="relative pl-6"
-        >
-          <span
-            className={cx(
-              "absolute top-1.5 left-0 size-2 rounded-full",
-              r.state === "running" && "bg-amber animate-ping",
-              r.state === "done" && (r.node === "abstain" ? "bg-red-400" : "bg-amber"),
-              r.state === "error" && "bg-red-500",
+    <ol className="flex flex-col gap-3">
+      {turn.nodes.map((r, i) => (
+        <li key={`${r.node}-${i}`} className="flex flex-col gap-1">
+          <div className="flex items-center justify-between gap-3 text-[15px]">
+            <span className="font-semibold">{LABELS[r.node]}</span>
+            {r.state === "running" ? (
+              <Spinner />
+            ) : (
+              <span className="text-soft text-sm tabular-nums">{ms(r.duration_ms)}</span>
             )}
-          />
-          <div className="flex items-baseline justify-between gap-2 text-sm">
-            <span>{LABELS[r.node]}</span>
-            <span className="text-muted font-mono text-[11px]">
-              {r.state === "running" ? "…" : ms(r.duration_ms)}
-              {r.tokens ? ` · ${r.tokens} tok` : ""}
-            </span>
           </div>
           <NodeDetail run={r} />
-        </motion.li>
+        </li>
       ))}
       {upcoming.map((n) => (
-        <li key={n} className="text-muted relative pl-6 text-sm opacity-50">
-          <span className="bg-line absolute top-1.5 left-0 size-2 rounded-full" />
+        <li key={n} className="text-soft text-[15px]">
           {LABELS[n]}
         </li>
       ))}
@@ -368,87 +354,100 @@ function Sources({
   speaking,
   onHover,
 }: {
-  turn: Turn | null;
+  turn: Turn;
   active: number | null;
-  /** Chunks being read aloud. */
+  /** Passages being read aloud. */
   speaking: string[];
   onHover: (n: number | null) => void;
 }) {
-  const citations = turn?.answer?.citations ?? [];
-  const context = turn?.nodes.findLast((n) => n.node === "select")?.output?.context ?? [];
-  if (!turn) return <p className="text-muted text-sm">Sources appear here with every answer.</p>;
-  if (citations.length) {
+  const citations = turn.answer?.citations ?? [];
+  const context = turn.nodes.findLast((n) => n.node === "select")?.output?.context ?? [];
+  if (citations.length)
     return (
-      <JellyList className="flex flex-col gap-2">
-        {citations.map((c) => (
-          <div
-            key={c.number}
-            onMouseEnter={() => onHover(c.number)}
-            onMouseLeave={() => onHover(null)}
-            className={cx(
-              "rounded-xl border p-3 transition-colors",
-              active === c.number || speaking.includes(c.chunk_id)
-                ? "border-amber bg-amber/5"
-                : "border-line",
-            )}
-          >
-            <div className="flex items-baseline gap-2">
-              <span className="bg-amber/15 text-amber rounded-md px-1.5 font-mono text-[11px]">
-                {c.number}
-              </span>
-              <p className="truncate text-xs">{c.heading_path.at(-1) ?? c.document_title}</p>
-            </div>
-            <p className="text-muted mt-1 truncate font-mono text-[10px]">{c.document_title}</p>
-            <p className="text-muted mt-2 line-clamp-4 text-xs leading-relaxed">{c.snippet}</p>
-          </div>
-        ))}
-      </JellyList>
+      <ol className="-mx-3 flex flex-col gap-1">
+        {citations.map((c) => {
+          const reading = speaking.includes(c.chunk_id);
+          return (
+            <li
+              key={c.number}
+              onMouseEnter={() => onHover(c.number)}
+              onMouseLeave={() => onHover(null)}
+              className={cx(
+                "flex gap-3 rounded-md p-3 transition-colors",
+                (active === c.number || reading) && "bg-ground",
+              )}
+            >
+              <LayerNumber n={c.number} documentId={c.document_id} />
+              <div className="min-w-0">
+                <p className="leading-snug font-semibold">
+                  {c.heading_path.at(-1) ?? c.document_title}
+                </p>
+                <p className="text-soft text-sm">
+                  {c.document_title}
+                  {reading && ". Being read now."}
+                </p>
+                <p className="mt-2 text-[15px] leading-relaxed">
+                  {evidenceIn(c.snippet, turn.text, c.number).map((part, i) =>
+                    part.cited ? (
+                      <mark key={i} className="evidence">
+                        {part.text}
+                      </mark>
+                    ) : (
+                      <Fragment key={i}>{part.text}</Fragment>
+                    ),
+                  )}
+                </p>
+              </div>
+            </li>
+          );
+        })}
+      </ol>
     );
-  }
-  if (context.length) {
+  if (context.length && !turn.done)
     return (
-      <ul className="flex flex-col gap-1 text-xs">
+      <ul className="text-soft flex flex-col gap-1 text-[15px]">
         {context.map((c) => (
-          <li key={c.chunk_id} className="text-muted truncate">
-            <span className="font-mono">[{c.n}]</span> {c.heading ?? c.title}
+          <li key={c.chunk_id} className="truncate">
+            {c.heading ?? c.title}
           </li>
         ))}
       </ul>
     );
-  }
-  return <p className="text-muted text-sm">{turn.done ? "No sources cited." : "Retrieving…"}</p>;
-}
-
-function Verdict({ answer }: { answer: AgentAnswer }) {
-  if (answer.cache_hit)
-    return <Badge tone="good">cached · grounded {pct(answer.groundedness)}</Badge>;
-  if (answer.status === "small_talk") return <Badge>small talk</Badge>;
-  if (answer.status === "abstained")
-    return (
-      <Badge tone="warn" title="The critic could not verify an answer in these documents">
-        abstained
-      </Badge>
-    );
   return (
-    <Badge
-      tone={answer.grounded ? "good" : "bad"}
-      title="Share of claims the critic verified against the cited passages"
-    >
-      {answer.grounded ? "grounded" : "unverified"} · {pct(answer.groundedness)}
-    </Badge>
+    <p className="text-soft text-[15px]">
+      {turn.done ? "Nothing in these documents was cited." : "Searching…"}
+    </p>
   );
 }
 
-/** What is said aloud, sentence by sentence, with the current one lit. */
+function Verdict({ answer }: { answer: AgentAnswer }) {
+  if (answer.status === "small_talk") return null;
+  if (answer.status === "abstained")
+    return (
+      <Status tone="warn" title="No passage supports an answer, so none is given">
+        Not in these documents
+      </Status>
+    );
+  return (
+    <Status
+      tone={answer.grounded ? "good" : "bad"}
+      title="Share of the answer's sentences that their cited passages support"
+    >
+      {pct(answer.groundedness)} supported by its sources
+    </Status>
+  );
+}
+
+/** What is said aloud, sentence by sentence, with the current one marked. */
 function SpokenText({ voice }: { voice: VoiceTurn }) {
   if (!voice.spoken) return null;
   return (
-    <p className="border-line text-muted border-l pl-4 text-sm leading-relaxed" data-spoken>
-      <span className="sr-only">Read aloud: </span>
+    <p className="text-soft text-[15px] leading-relaxed" data-spoken>
+      <span className="font-semibold">Read aloud: </span>
       {voice.spoken.sentences.map((s, i) => (
         <span
           key={i}
-          className={cx("transition-colors", voice.speaking === i && "text-amber")}
+          className={cx("transition-colors", voice.speaking === i && "bg-evidence text-ink")}
           aria-current={voice.speaking === i || undefined}
         >
           {s.text}{" "}
@@ -458,6 +457,8 @@ function SpokenText({ voice }: { voice: VoiceTurn }) {
   );
 }
 
+const QUESTION = "font-sign text-[1.7rem] leading-tight font-extrabold tracking-tight text-balance";
+
 /** The transcript, editable: speech-to-text gets names and numbers wrong. */
 function SpokenQuestion({ turn, onAsk }: { turn: Turn; onAsk: (question: string) => void }) {
   const [draft, setDraft] = useState<string | null>(null);
@@ -465,19 +466,14 @@ function SpokenQuestion({ turn, onAsk }: { turn: Turn; onAsk: (question: string)
   if (!turn.voice?.heard || !editing) {
     return (
       <div className="flex items-baseline gap-3">
-        <p
-          className={cx(
-            "font-serif text-2xl leading-snug",
-            !turn.voice?.heard && "text-muted italic",
-          )}
-        >
+        <h2 className={cx(QUESTION, !turn.voice?.heard && "text-soft")}>
           {turn.question || (turn.done ? "" : "…")}
-        </p>
+        </h2>
         {turn.voice?.heard && (
           <button
             type="button"
             onClick={() => setDraft(turn.question)}
-            className="text-muted hover:text-amber shrink-0 text-xs underline-offset-2 hover:underline"
+            className="text-soft hover:text-ink shrink-0 text-[15px] underline underline-offset-4"
           >
             Edit
           </button>
@@ -497,17 +493,19 @@ function SpokenQuestion({ turn, onAsk }: { turn: Turn; onAsk: (question: string)
       }}
     >
       {turn.voice.needsConfirmation && draft === null && (
-        <p className="text-amber text-sm">I&rsquo;m not sure I heard that right. Is this it?</p>
+        <p className="text-warn font-semibold">
+          I&rsquo;m not sure I heard that right. Is this it?
+        </p>
       )}
       <div className="flex flex-wrap items-center gap-2">
-        <input
+        <Input
           autoFocus
           value={value}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => e.key === "Escape" && setDraft(null)}
           aria-label="Correct the transcript"
           maxLength={4000}
-          className="border-line focus:border-amber min-w-0 flex-1 rounded-xl border bg-transparent px-4 py-2 font-serif text-xl outline-none"
+          className="flex-1 text-lg"
         />
         <Button type="submit" variant="primary" disabled={!value.trim()}>
           Ask again
@@ -626,152 +624,153 @@ export function Chat() {
       : undefined;
   const speakingChunks = sentence?.chunk_ids ?? [];
 
-  if (!current) return <Empty title="No collection selected" />;
+  useMarks(
+    (active?.answer?.citations ?? []).map((c) => ({
+      documentId: c.document_id,
+      label: shortSource(c.heading_path.at(-1) ?? c.document_title),
+      reading: speakingChunks.includes(c.chunk_id),
+    })),
+  );
+
+  // The landing page hands its question over in the address.
+  const handedOver = useRef(false);
+  useEffect(() => {
+    if (!current || handedOver.current) return;
+    handedOver.current = true;
+    const asked = new URLSearchParams(window.location.search).get("q");
+    if (!asked) return;
+    window.history.replaceState(null, "", window.location.pathname);
+    queueMicrotask(() => void send(asked));
+  });
+
+  if (!current)
+    return (
+      <div className="p-8">
+        <Empty title="No collection yet">
+          Add documents under <Link href="/app">Documents</Link>, then ask about them here.
+        </Empty>
+      </div>
+    );
+
+  const empty = turns.length === 0;
 
   return (
-    <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
-      <section className="flex min-h-[70dvh] flex-col">
-        <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <Eyebrow>Chat · {current.name}</Eyebrow>
-            <h1 className="mt-2 font-serif text-4xl">
-              Ask, and see <em className="text-amber">why.</em>
+    <div className={cx(!empty && "lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(340px,30vw)]")}>
+      <section
+        className={cx(
+          "mx-auto flex w-full max-w-[860px] flex-col px-5 md:px-8 lg:pl-28",
+          empty ? "pt-10 pb-16 lg:pt-[14dvh]" : "pt-8 lg:min-h-[calc(100dvh-4rem)]",
+        )}
+      >
+        {empty ? (
+          <header className="mb-7">
+            <h1 className="text-[clamp(2.1rem,5vw,3.25rem)] leading-[1.03]">
+              Ask {current.is_public && "the "}
+              {current.name}
             </h1>
-          </div>
-          <div className="flex items-center gap-2">
-            <select
-              value={mode}
-              onChange={(e) => setMode(e.target.value as RetrievalMode)}
-              className="border-line bg-ink rounded-full border px-3 py-1.5 text-xs outline-none"
-              aria-label="Retrieval mode"
-            >
-              {MODES.map((m) => (
-                <option key={m.value} value={m.value}>
-                  {m.label}
-                </option>
-              ))}
-            </select>
-            <Button
-              variant="ghost"
-              onClick={() => {
-                setTurns([]);
-                setConversationId(null);
-              }}
-              disabled={busy}
-            >
-              New chat
-            </Button>
-          </div>
-        </header>
-
-        <div className="flex flex-1 flex-col gap-8">
-          {!turns.length && (
-            <div className="flex flex-col gap-3">
-              <p className="text-muted text-sm">Try one of these:</p>
-              <div className="flex flex-wrap gap-2">
-                {EXAMPLES.map((q) => (
-                  <button
-                    key={q}
-                    onClick={() => void send(q)}
-                    className="border-line hover:border-amber hover:text-paper text-muted rounded-full border px-3 py-1.5 text-left text-sm transition-colors"
-                  >
-                    {q}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-          <AnimatePresence initial={false}>
-            {turns.map((t) => (
-              <motion.article
-                key={t.id}
-                ref={t === turns.at(-1) ? newest : undefined}
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                onClick={() => setSelected(t.id)}
-                className={cx(
-                  "flex scroll-mt-6 flex-col gap-3 rounded-2xl p-1 transition-opacity",
-                  active?.id !== t.id && "opacity-70 hover:opacity-100",
-                )}
-              >
-                {t.voice ? (
-                  <SpokenQuestion turn={t} onAsk={voice.ask} />
-                ) : (
-                  <p className="font-serif text-2xl leading-snug">{t.question}</p>
-                )}
-                {t.discarded.map((d, i) => (
-                  <p key={i} className="text-muted text-sm line-through decoration-red-400/60">
-                    {d.slice(0, 240)}
-                    {d.length > 240 ? "…" : ""}
-                  </p>
-                ))}
-                {t.text ? (
-                  <AnswerText
-                    text={t.text}
-                    citations={t.answer?.citations ?? []}
-                    active={hovered?.turn === t.id ? hovered.n : null}
-                    onHover={(n) => {
-                      setSelected(t.id);
-                      setHovered(n == null ? null : { turn: t.id, n });
-                    }}
-                  />
-                ) : !t.done && (!t.voice || t.voice.heard) ? (
-                  <p className="text-muted flex items-center gap-2 text-sm">
-                    <Spinner /> {t.nodes.at(-1) ? `${LABELS[t.nodes.at(-1)!.node]}…` : "Thinking…"}
-                  </p>
-                ) : null}
-                {t.voice && <SpokenText voice={t.voice} />}
-                {t.voice?.notice && <p className="text-muted text-sm">{t.voice.notice}</p>}
-                {t.error && <p className="text-sm text-red-300">{t.error}</p>}
-                {t.answer && (
-                  <div className="text-muted flex flex-wrap items-center gap-2 font-mono text-[11px]">
-                    <Verdict answer={t.answer} />
-                    <span>{ms(t.answer.latency_ms)}</span>
-                    <span>· {t.answer.input_tokens + t.answer.output_tokens} tokens</span>
-                    <span>· {usd(t.answer.cost_usd)}</span>
-                    {t.answer.attempts > 1 && <span>· refined once</span>}
-                    {t.voice?.firstAudioMs != null && (
-                      <span title="From the end of your question to the first sound">
-                        · spoke after {ms(t.voice.firstAudioMs)}
+            <p className="text-soft mt-3 max-w-[56ch] text-lg">
+              The answer comes with the passage behind it. If the documents don&rsquo;t say,
+              you&rsquo;ll be told that instead.
+            </p>
+          </header>
+        ) : (
+          <>
+            <h1 className="sr-only">Ask {current.name}</h1>
+            <div className="flex flex-1 flex-col gap-12 pb-10">
+              {turns.map((t) => (
+                <article
+                  key={t.id}
+                  ref={t === turns.at(-1) ? newest : undefined}
+                  onClick={() => setSelected(t.id)}
+                  className={cx(
+                    "flex scroll-mt-28 flex-col gap-4 transition-opacity md:scroll-mt-24",
+                    active?.id !== t.id && "opacity-60 hover:opacity-100",
+                  )}
+                >
+                  {t.voice ? (
+                    <SpokenQuestion turn={t} onAsk={voice.ask} />
+                  ) : (
+                    <h2 className={QUESTION}>{t.question}</h2>
+                  )}
+                  {t.discarded.map((d, i) => (
+                    <p key={i} className="text-soft decoration-fail line-through">
+                      {d.slice(0, 240)}
+                      {d.length > 240 ? "…" : ""}
+                    </p>
+                  ))}
+                  {t.text ? (
+                    <AnswerText
+                      text={t.text}
+                      citations={t.answer?.citations ?? []}
+                      active={hovered?.turn === t.id ? hovered.n : null}
+                      onHover={(n) => {
+                        setSelected(t.id);
+                        setHovered(n == null ? null : { turn: t.id, n });
+                      }}
+                    />
+                  ) : !t.done && (!t.voice || t.voice.heard) ? (
+                    <p className="text-soft flex items-center gap-2">
+                      <Spinner /> {t.nodes.at(-1) ? STEPS[t.nodes.at(-1)!.node] : "Thinking…"}
+                    </p>
+                  ) : null}
+                  {t.voice && <SpokenText voice={t.voice} />}
+                  {t.voice?.notice && <p className="text-soft">{t.voice.notice}</p>}
+                  {t.error && <p className="text-fail">{t.error}</p>}
+                  {t.answer && (
+                    <div className="text-soft flex flex-wrap items-center gap-x-4 gap-y-1 text-sm tabular-nums">
+                      <Verdict answer={t.answer} />
+                      <span>
+                        {t.answer.cache_hit ? "from the cache in" : "answered in"}{" "}
+                        {ms(t.answer.latency_ms)}
                       </span>
-                    )}
-                    {t.answer.degraded.length > 0 && (
-                      <Badge tone="warn">degraded: {t.answer.degraded.join(", ")}</Badge>
-                    )}
-                    {t.answer.trace_id && (
-                      <Link
-                        href={`/app/traces?id=${t.answer.trace_id}`}
-                        className="hover:text-amber underline-offset-2 hover:underline"
-                      >
-                        trace →
-                      </Link>
-                    )}
-                  </div>
-                )}
-              </motion.article>
-            ))}
-          </AnimatePresence>
-        </div>
+                      {t.voice?.firstAudioMs != null && (
+                        <span title="From the end of your question to the first sound">
+                          spoke after {ms(t.voice.firstAudioMs)}
+                        </span>
+                      )}
+                      {t.answer.cost_usd > 0 && <span>{usd(t.answer.cost_usd)}</span>}
+                      {t.answer.attempts > 1 && <span>searched twice</span>}
+                      {t.answer.degraded.length > 0 && (
+                        <Status tone="warn">without {t.answer.degraded.join(", ")}</Status>
+                      )}
+                      {t.answer.trace_id && (
+                        <Link
+                          href={`/app/traces?id=${t.answer.trace_id}`}
+                          className="hover:text-ink underline underline-offset-4"
+                        >
+                          See the trace
+                        </Link>
+                      )}
+                    </div>
+                  )}
+                </article>
+              ))}
+            </div>
+          </>
+        )}
 
-        <div className="bg-ink/90 sticky bottom-0 mt-8 flex flex-col gap-1 rounded-t-3xl p-1 pb-4 backdrop-blur">
+        <div className={cx("bg-ground flex flex-col gap-2", !empty && "sticky bottom-0 pt-2 pb-4")}>
           <VoiceStatus voice={voice} step={currentStep(talking)} />
           <form
             onSubmit={(e) => {
               e.preventDefault();
               void send(question);
             }}
-            className="flex items-center gap-2"
+            className="border-ink focus-within:outline-ink flex items-center gap-1.5 rounded-lg border-2 p-1.5 focus-within:outline-2"
           >
             <input
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
               placeholder={`Ask ${current.name}…`}
+              aria-label="Your question"
               maxLength={4000}
-              className="border-line focus:border-amber min-w-0 flex-1 rounded-full border bg-transparent px-5 py-3 outline-none"
+              className="placeholder:text-soft min-w-0 flex-1 bg-transparent px-3 py-2 text-lg outline-none"
             />
+            {voice.info && !voice.unsupported && <TalkButton voice={voice} />}
             {busy ? (
               <Button
                 type="button"
+                className="min-h-11"
                 onClick={() => {
                   abort.current?.abort();
                   voice.cancel();
@@ -780,67 +779,124 @@ export function Chat() {
                 Stop
               </Button>
             ) : (
-              <Button type="submit" variant="primary" disabled={!question.trim()}>
+              <Button
+                type="submit"
+                variant="primary"
+                className="min-h-11 px-5"
+                disabled={!question.trim()}
+              >
                 Ask
               </Button>
             )}
-            {voice.info && !voice.unsupported && <TalkButton voice={voice} />}
           </form>
-          {access.data?.quotes_only && (
-            <p className="text-muted px-4 pb-1 text-[11px]">
-              No language model is running here, so answers are quoted from the documents.
-            </p>
+          <div className="text-soft flex flex-wrap items-center gap-x-5 gap-y-1 text-sm">
+            <label className="flex items-center gap-1.5">
+              Search with
+              <select
+                value={mode}
+                onChange={(e) => setMode(e.target.value as RetrievalMode)}
+                className="text-ink bg-transparent py-1 font-semibold underline decoration-dotted underline-offset-4"
+              >
+                {MODES.map((m) => (
+                  <option key={m.value} value={m.value}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {voice.info && !voice.unsupported && (
+              <label className="flex cursor-pointer items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  className="size-4"
+                  checked={voice.interruptBySpeaking}
+                  onChange={(e) => voice.setInterruptBySpeaking(e.target.checked)}
+                />
+                Interrupt by speaking
+              </label>
+            )}
+            {!empty && (
+              <button
+                type="button"
+                disabled={busy}
+                className="text-ink ml-auto font-semibold underline underline-offset-4 disabled:opacity-45"
+                onClick={() => {
+                  setTurns([]);
+                  setConversationId(null);
+                }}
+              >
+                New chat
+              </button>
+            )}
+          </div>
+          {voice.info && voice.unsupported && (
+            <p className="text-soft text-sm">{voice.unsupported} Typing works as usual.</p>
           )}
-          {voice.info && (
-            <p className="text-muted flex flex-wrap items-center gap-x-4 gap-y-1 px-4 pb-1 text-[11px]">
-              {voice.unsupported ? (
-                <span>{voice.unsupported} Typing works as usual.</span>
-              ) : (
-                <>
-                  <label className="flex cursor-pointer items-center gap-1.5">
-                    <input
-                      type="checkbox"
-                      className="accent-amber"
-                      checked={voice.interruptBySpeaking}
-                      onChange={(e) => voice.setInterruptBySpeaking(e.target.checked)}
-                    />
-                    Interrupt by speaking
-                  </label>
-                  <span>
-                    {voice.info.third_party
-                      ? "Audio goes to a speech provider and isn't stored by Strata."
-                      : "Audio is processed on this server and isn't stored."}
-                  </span>
-                </>
-              )}
+          {empty && (
+            <p className="text-soft max-w-[70ch] text-sm">
+              {access.data?.quotes_only &&
+                "No language model is running here, so answers are quoted from the documents. "}
+              {voice.info &&
+                !voice.unsupported &&
+                (voice.info.third_party
+                  ? "Your voice goes to a speech provider and isn't stored by Strata."
+                  : "Your voice is processed on this server and isn't stored.")}
             </p>
           )}
         </div>
+
+        {empty && current.is_public && (
+          <ul aria-label="Questions to try" className="border-line mt-9 border-t">
+            {EXAMPLES.map((q) => (
+              <li key={q} className="border-line border-b">
+                <button
+                  type="button"
+                  onClick={() => void send(q)}
+                  className="group hover:bg-tint flex w-full items-center justify-between gap-4 px-2 py-3 text-left text-[17px] transition-colors"
+                >
+                  {q}
+                  <Icon
+                    name="arrow"
+                    className="text-soft group-hover:text-ink size-5 transition-transform group-hover:translate-x-1"
+                  />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
-      <aside className="flex flex-col gap-6 lg:sticky lg:top-8 lg:max-h-[calc(100dvh-4rem)] lg:self-start lg:overflow-y-auto">
-        {talking && (
-          <Card>
-            <SourceSpace
-              collectionId={current.id}
-              spotlight={speakingChunks}
-              label={sentence?.source ?? null}
-            />
-          </Card>
+      <aside
+        aria-label="Evidence"
+        className={cx(
+          "bg-tint flex-col gap-8 p-5 md:p-8 lg:sticky lg:top-16 lg:h-[calc(100dvh-4rem)] lg:self-start lg:overflow-y-auto",
+          empty ? "hidden" : "flex",
         )}
-        <Card className="p-5">
-          <Eyebrow className="mb-4">Agent timeline</Eyebrow>
-          <Timeline turn={active} />
-        </Card>
-        <Card className="p-5">
-          <Eyebrow className="mb-4">Sources</Eyebrow>
-          <Sources
-            turn={active}
-            speaking={speakingChunks}
-            active={hovered && active && hovered.turn === active.id ? hovered.n : null}
-            onHover={(n) => active && setHovered(n == null ? null : { turn: active.id, n })}
+      >
+        {talking && (
+          <SourceSpace
+            collectionId={current.id}
+            spotlight={speakingChunks}
+            label={sentence?.source ?? null}
           />
-        </Card>
+        )}
+        <section className="flex flex-col gap-3">
+          <h2 className="text-xl">Evidence</h2>
+          {active && (
+            <Sources
+              turn={active}
+              speaking={speakingChunks}
+              active={hovered && hovered.turn === active.id ? hovered.n : null}
+              onHover={(n) => setHovered(n == null ? null : { turn: active.id, n })}
+            />
+          )}
+        </section>
+        {active && (
+          <section className="flex flex-col gap-3">
+            <h2 className="text-xl">How it got there</h2>
+            <Steps turn={active} />
+          </section>
+        )}
       </aside>
     </div>
   );

@@ -7,9 +7,9 @@ test("reduced motion keeps real retrieval and chunk inspection available", async
   await page.goto("/app/explore");
   const cloud = page.getByLabel("Static PCA projection");
   await expect(cloud).toBeVisible();
-  await page.getByPlaceholder(/Where does/).fill("freedom of speech");
-  await page.getByRole("button", { name: "Project", exact: true }).click();
+  await page.getByLabel("Question to place").fill("freedom of speech");
+  await page.getByRole("button", { name: "Place it" }).click();
   await expect(cloud.locator("line").first()).toBeAttached();
   await page.locator("aside ol button").first().click();
-  await expect(page.getByText("Chunk", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Passage", exact: true })).toBeVisible();
 });

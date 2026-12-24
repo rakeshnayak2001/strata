@@ -1,53 +1,69 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { motion, AnimatePresence } from "motion/react";
 import { useCallback, useRef, useState } from "react";
 
-import { JellyList } from "@/components/effects/jelly-scroll";
-import { ParticleDissolve } from "@/components/effects/particle-dissolve";
+import { Page } from "@/components/app/app-shell";
+import { Icon } from "@/components/ui/icons";
 import {
-  Badge,
   Button,
-  Card,
   Empty,
   ErrorNote,
-  Eyebrow,
+  Input,
   PageTitle,
+  Panel,
   Spinner,
+  Status,
 } from "@/components/ui/primitives";
 import { api } from "@/lib/api";
 import { useCollection } from "@/lib/collection";
 import { ago, cx } from "@/lib/format";
-import type { Collection, DocumentRow, JobEvent } from "@/lib/types";
+import { layerStyle, splitTitle } from "@/lib/layers";
+import type { Collection, JobEvent } from "@/lib/types";
 
-const STAGES: JobEvent["stage"][] = ["queued", "parsing", "chunking", "embedding", "indexed"];
+const STAGES: Record<JobEvent["stage"], string> = {
+  queued: "Waiting",
+  parsing: "Reading",
+  chunking: "Splitting into passages",
+  embedding: "Indexing",
+  indexed: "Done",
+  duplicate: "Already here",
+  failed: "Failed",
+};
+const ORDER = Object.keys(STAGES);
 
 type Upload = { key: string; name: string; event: JobEvent | null; error: string | null };
 
-function StageBar({ event }: { event: JobEvent | null }) {
-  const stage = event?.stage ?? "queued";
-  const index = stage === "duplicate" ? STAGES.length - 1 : STAGES.indexOf(stage);
+function UploadRow({ upload }: { upload: Upload }) {
+  const stage = upload.event?.stage ?? "queued";
+  const error = upload.error ?? upload.event?.error;
+  const failed = Boolean(error) || stage === "failed";
+  const finished = stage === "indexed" || stage === "duplicate";
+  const done = Math.min(4, ORDER.indexOf(stage)) / 4;
   return (
-    <div className="flex gap-1">
-      {STAGES.map((s, i) => (
-        <div key={s} className="flex flex-1 flex-col gap-1">
+    <li className="flex flex-col gap-1.5">
+      <div className="flex items-center justify-between gap-3 text-[15px]">
+        <span className="truncate font-semibold">{upload.name}</span>
+        {failed ? (
+          <Status tone="bad">Failed</Status>
+        ) : stage === "duplicate" ? (
+          <Status tone="warn">Already here</Status>
+        ) : finished ? (
+          <Status tone="good">{String(upload.event?.result.chunks ?? "")} passages</Status>
+        ) : (
+          <span className="text-soft text-sm">{STAGES[stage]}</span>
+        )}
+      </div>
+      {!failed && !finished && (
+        <div className="bg-line h-1.5 overflow-hidden rounded-full">
           <div
-            className={cx(
-              "h-1 rounded-full transition-colors duration-500",
-              stage === "failed"
-                ? "bg-red-500/60"
-                : i < index || stage === "indexed" || stage === "duplicate"
-                  ? "bg-amber"
-                  : i === index
-                    ? "bg-amber/50 animate-pulse"
-                    : "bg-line",
-            )}
+            className="bg-ink h-full origin-left transition-transform duration-500"
+            style={{ transform: `scaleX(${Math.max(0.06, done)})` }}
           />
-          <span className="text-muted font-mono text-[9px] uppercase">{s}</span>
         </div>
-      ))}
-    </div>
+      )}
+      {error && <p className="text-fail text-sm">{error}</p>}
+    </li>
   );
 }
 
@@ -55,7 +71,6 @@ function Uploader({ collection, onDone }: { collection: Collection; onDone: () =
   const [uploads, setUploads] = useState<Upload[]>([]);
   const [dragging, setDragging] = useState(false);
   const [url, setUrl] = useState("");
-  const [error, setError] = useState<unknown>(null);
   const input = useRef<HTMLInputElement>(null);
 
   const track = useCallback(
@@ -82,20 +97,11 @@ function Uploader({ collection, onDone }: { collection: Collection; onDone: () =
       void track(file.name, () => api.upload(collection.id, file));
   };
 
-  if (collection.is_public) {
-    return (
-      <Card className="p-6 text-sm">
-        <Eyebrow>Read-only</Eyebrow>
-        <p className="text-muted mt-2">
-          This collection is read-only. Select a private collection to upload documents.
-        </p>
-      </Card>
-    );
-  }
-
   return (
-    <div className="flex flex-col gap-4">
-      <div
+    <Panel className="flex flex-col gap-5">
+      <h2 className="text-xl">Add documents</h2>
+      <button
+        type="button"
         onDragOver={(e) => {
           e.preventDefault();
           setDragging(true);
@@ -108,84 +114,59 @@ function Uploader({ collection, onDone }: { collection: Collection; onDone: () =
         }}
         onClick={() => input.current?.click()}
         className={cx(
-          "flex cursor-pointer flex-col items-center gap-2 rounded-2xl border border-dashed px-6 py-10 text-center transition-colors",
-          dragging ? "border-amber bg-amber/5" : "border-line hover:border-muted",
+          "border-ink/50 flex flex-col items-center gap-1 rounded-md border-2 border-dashed px-5 py-8 text-center transition-colors",
+          dragging ? "bg-evidence border-ink" : "bg-ground hover:border-ink",
         )}
       >
-        <p className="font-serif text-2xl">Drop documents here</p>
-        <p className="text-muted text-sm">PDF, DOCX, Markdown or text · up to 20 MB</p>
-        <input
-          ref={input}
-          type="file"
-          multiple
-          accept=".pdf,.docx,.md,.markdown,.txt"
-          className="hidden"
-          onChange={(e) => addFiles(e.target.files)}
-        />
-      </div>
+        <Icon name="upload" className="mb-1 size-6" />
+        <span className="font-semibold">Drop files here, or choose them</span>
+        <span className="text-soft text-sm">PDF, Word, Markdown or text, up to 20 MB</span>
+      </button>
+      <input
+        ref={input}
+        type="file"
+        multiple
+        accept=".pdf,.docx,.md,.markdown,.txt"
+        className="hidden"
+        onChange={(e) => addFiles(e.target.files)}
+      />
       <form
         className="flex gap-2"
         onSubmit={(e) => {
           e.preventDefault();
-          setError(null);
           if (!url) return;
-          const target = url;
           setUrl("");
-          void track(target, () => api.ingestUrl(collection.id, target)).catch(setError);
+          void track(url, () => api.ingestUrl(collection.id, url));
         }}
       >
-        <input
+        <Input
           value={url}
           onChange={(e) => setUrl(e.target.value)}
           type="url"
-          placeholder="…or paste a URL to fetch and index"
-          className="border-line bg-ink focus:border-amber flex-1 rounded-full border px-4 py-2 text-sm outline-none"
+          aria-label="Web address"
+          placeholder="Or paste a web address"
+          className="flex-1"
         />
         <Button type="submit" disabled={!url}>
           Fetch
         </Button>
       </form>
-      <ErrorNote error={error} />
-      <AnimatePresence initial={false}>
-        {uploads.map((u) => {
-          const finished = u.event?.stage === "indexed" || u.event?.stage === "duplicate";
-          return (
-            <motion.div
-              key={u.key}
-              layout
-              initial={{ opacity: 0, y: -8 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0 }}
-            >
-              <Card className="relative overflow-hidden p-4">
-                {/* The card dissolves into particles as its text becomes chunks. */}
-                <ParticleDissolve active={finished} />
-                <div className="relative flex items-center justify-between gap-3">
-                  <p className="truncate text-sm">{u.name}</p>
-                  {u.error || u.event?.stage === "failed" ? (
-                    <Badge tone="bad">failed</Badge>
-                  ) : u.event?.stage === "duplicate" ? (
-                    <Badge tone="warn">already indexed</Badge>
-                  ) : finished ? (
-                    <Badge tone="good">{String(u.event?.result.chunks ?? "")} chunks</Badge>
-                  ) : (
-                    <Spinner />
-                  )}
-                </div>
-                <div className="relative mt-3">
-                  <StageBar event={u.event} />
-                </div>
-                {(u.error || u.event?.error) && (
-                  <p className="relative mt-2 text-xs text-red-300">{u.error ?? u.event?.error}</p>
-                )}
-              </Card>
-            </motion.div>
-          );
-        })}
-      </AnimatePresence>
-    </div>
+      {uploads.length > 0 && (
+        <ul className="flex flex-col gap-4" aria-live="polite">
+          {uploads.map((u) => (
+            <UploadRow key={u.key} upload={u} />
+          ))}
+        </ul>
+      )}
+    </Panel>
   );
 }
+
+const STRATEGIES = [
+  ["recursive", "By structure", "Splits on headings, then paragraphs. Best for laws and manuals."],
+  ["fixed", "Fixed size", "400-token windows that overlap. A plain baseline."],
+  ["semantic", "By meaning", "Splits where the subject changes. For prose without headings."],
+] as const;
 
 function NewCollection() {
   const { select, refresh } = useCollection();
@@ -195,17 +176,11 @@ function NewCollection() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
 
-  if (!open) {
-    return (
-      <Button variant="primary" onClick={() => setOpen(true)}>
-        New collection
-      </Button>
-    );
-  }
+  if (!open) return <Button onClick={() => setOpen(true)}>New collection</Button>;
   return (
-    <Card className="w-full p-5">
+    <Panel className="mb-8 w-full">
       <form
-        className="flex flex-col gap-4"
+        className="flex max-w-3xl flex-col gap-5"
         onSubmit={async (e) => {
           e.preventDefault();
           setBusy(true);
@@ -223,43 +198,29 @@ function NewCollection() {
           }
         }}
       >
-        <input
+        <Input
           autoFocus
           required
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder="Collection name, e.g. Company policies"
-          className="border-line bg-ink focus:border-amber rounded-xl border px-4 py-2.5 text-sm outline-none"
+          aria-label="Collection name"
+          placeholder="Collection name, for example Company policies"
         />
-        <fieldset className="grid gap-2 sm:grid-cols-3">
-          {(
-            [
-              [
-                "recursive",
-                "Recursive",
-                "Splits on headings, then paragraphs. Best for structured docs.",
-              ],
-              ["fixed", "Fixed", "400-token windows with overlap. A predictable baseline."],
-              ["semantic", "Semantic", "Breaks where meaning shifts. For unstructured prose."],
-            ] as const
-          ).map(([value, label, hint]) => (
-            <label
-              key={value}
-              className={cx(
-                "cursor-pointer rounded-xl border p-3 text-sm transition-colors",
-                strategy === value ? "border-amber bg-amber/5" : "border-line hover:border-muted",
-              )}
-            >
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-2 font-semibold">How to split documents into passages</legend>
+          {STRATEGIES.map(([value, label, hint]) => (
+            <label key={value} className="flex cursor-pointer items-baseline gap-3">
               <input
                 type="radio"
                 name="strategy"
                 value={value}
                 checked={strategy === value}
                 onChange={() => setStrategy(value)}
-                className="sr-only"
               />
-              <span className="block">{label}</span>
-              <span className="text-muted block text-xs">{hint}</span>
+              <span>
+                <span className="font-semibold">{label}.</span>{" "}
+                <span className="text-soft">{hint}</span>
+              </span>
             </label>
           ))}
         </fieldset>
@@ -273,114 +234,137 @@ function NewCollection() {
           </Button>
         </div>
       </form>
-    </Card>
+    </Panel>
   );
 }
 
+/** Each document with its layer drawn on its side, to the scale of its passages. */
 function DocumentList({ collection }: { collection: Collection }) {
+  const qc = useQueryClient();
   const docs = useQuery({
     queryKey: ["documents", collection.id],
     queryFn: () => api.documents(collection.id),
   });
-  const qc = useQueryClient();
+  const [error, setError] = useState<unknown>(null);
   if (docs.isLoading) return <Spinner />;
   if (docs.error) return <ErrorNote error={docs.error} />;
-  const rows: DocumentRow[] = docs.data ?? [];
-  if (!rows.length) return <Empty title="No documents yet">Upload a file or paste a URL.</Empty>;
+  const rows = docs.data ?? [];
+  if (!rows.length)
+    return <Empty title="No documents yet">Drop in a file to add the first layer.</Empty>;
+  const largest = Math.max(...rows.map((d) => d.chunk_count), 1);
   return (
-    <JellyList className="flex flex-col gap-2">
-      {rows.map((d) => (
-        <Card key={d.id} className="flex items-center justify-between gap-4 px-4 py-3">
-          <div className="min-w-0">
-            <p className="truncate text-sm">{d.title}</p>
-            <p className="text-muted font-mono text-[11px]">
-              {d.source_type} · {d.chunk_count} chunks · {ago(d.created_at)}
-              {d.tags.length ? ` · ${d.tags.join(", ")}` : ""}
-            </p>
-          </div>
-          <div className="flex shrink-0 items-center gap-2">
-            <Badge tone={d.status === "indexed" ? "good" : d.status === "failed" ? "bad" : "warn"}>
-              {d.status}
-            </Badge>
-            {!collection.is_public && (
-              <button
-                className="text-muted text-xs hover:text-red-300"
-                onClick={async () => {
-                  await api.deleteDocument(d.id);
-                  void qc.invalidateQueries({ queryKey: ["documents", collection.id] });
-                }}
-              >
-                Delete
-              </button>
-            )}
-          </div>
-        </Card>
-      ))}
-    </JellyList>
+    <>
+      <ErrorNote error={error} />
+      <ol className="border-line border-t">
+        {rows.map((d, i) => {
+          const [name, rest] = splitTitle(d.title);
+          return (
+            <li
+              key={d.id}
+              id={d.id}
+              className={cx(
+                "border-line target:bg-evidence/50 grid scroll-mt-28 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-5 gap-y-1.5 border-b py-2.5",
+                collection.is_public
+                  ? "md:grid-cols-[minmax(0,1fr)_minmax(120px,34%)_3rem]"
+                  : "md:grid-cols-[minmax(0,1fr)_minmax(120px,30%)_7rem]",
+              )}
+            >
+              <p className="leading-snug">
+                <span className="font-semibold">{name}</span>
+                {rest && <span className="text-soft"> {rest}</span>}
+              </p>
+              <span className="max-md:order-last max-md:col-span-2">
+                <span
+                  aria-hidden
+                  className="border-ink block h-5 min-w-1.5 rounded-sm border"
+                  style={{ ...layerStyle(i), width: `${(d.chunk_count / largest) * 100}%` }}
+                />
+              </span>
+              <span className="flex items-center justify-end gap-3 text-[15px] tabular-nums">
+                {d.status === "indexed" ? (
+                  <span title={`Added ${ago(d.created_at)}`}>{d.chunk_count}</span>
+                ) : (
+                  <Status tone={d.status === "failed" ? "bad" : "warn"}>{d.status}</Status>
+                )}
+                {!collection.is_public && (
+                  <button
+                    className="text-fail text-sm underline underline-offset-4"
+                    onClick={async () => {
+                      try {
+                        await api.deleteDocument(d.id);
+                      } catch (err) {
+                        setError(err);
+                      }
+                      void qc.invalidateQueries({ queryKey: ["documents", collection.id] });
+                    }}
+                  >
+                    Delete
+                  </button>
+                )}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+    </>
   );
 }
 
 export function Workspace() {
   const access = useQuery({ queryKey: ["capabilities"], queryFn: api.capabilities });
-  const { current, collections, loading, error, refresh } = useCollection();
+  const { current, loading, error, refresh } = useCollection();
   const qc = useQueryClient();
+  const canWrite = access.data?.can_write ?? false;
+  const splitting = STRATEGIES.find(([value]) => value === current?.chunk_strategy)?.[1];
 
   return (
-    <>
-      <PageTitle
-        eyebrow="Workspace"
-        title={
-          <>
-            Your documents, <em className="text-amber">broken down.</em>
-          </>
-        }
-      >
-        Each collection is chunked, embedded and indexed for both vector and keyword search.
-      </PageTitle>
-      <div className="mb-8 flex flex-wrap items-start gap-3">
-        {access.data?.can_write ? (
-          <NewCollection />
-        ) : access.error ? (
-          <ErrorNote error={access.error} />
-        ) : access.data ? (
-          <p className="text-muted text-sm">Read-only demo. Private workspaces require sign-in.</p>
-        ) : (
-          <Spinner />
-        )}
+    <Page>
+      <div className="flex flex-wrap items-start justify-between gap-x-6">
+        <PageTitle title={current?.name ?? "Documents"}>
+          {current
+            ? `${current.document_count} documents, ${current.chunk_count} passages, one layer each. A thicker layer holds more passages.`
+            : "A collection is a set of documents you can ask about."}
+        </PageTitle>
+        {canWrite && <NewCollection />}
       </div>
-      <ErrorNote error={error} />
+      <ErrorNote error={error ?? access.error} />
       {loading ? (
         <Spinner />
       ) : !current ? (
-        <Empty title="No collections">Create one to get started.</Empty>
+        <Empty title="No collections yet">Create one, then add documents to it.</Empty>
       ) : (
-        <div className="grid grid-cols-1 gap-8 lg:grid-cols-[1.4fr_1fr]">
-          <section className="flex flex-col gap-4">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h2 className="font-serif text-3xl">{current.name}</h2>
-              <div className="flex flex-wrap gap-2">
-                {current.is_public && <Badge tone="accent">public demo</Badge>}
-                <Badge>{current.chunk_strategy} chunking</Badge>
-                <Badge>{current.embedding_model}</Badge>
-              </div>
-            </div>
-            {current.description && <p className="text-muted text-sm">{current.description}</p>}
-            <p className="text-muted font-mono text-xs">
-              {current.document_count} documents · {current.chunk_count} chunks ·{" "}
-              {collections.length} {collections.length === 1 ? "collection" : "collections"}{" "}
-              available
-            </p>
-            <DocumentList collection={current} />
-          </section>
-          <section className="flex flex-col gap-4">
-            <Eyebrow>Add documents</Eyebrow>
-            <Uploader
-              collection={current}
-              onDone={() => {
-                refresh();
-                void qc.invalidateQueries({ queryKey: ["documents", current.id] });
-              }}
-            />
+        <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-[minmax(0,1fr)_340px]">
+          <DocumentList collection={current} />
+          <div className="flex flex-col gap-6 lg:sticky lg:top-24">
+            {current.is_public ? (
+              <Panel className="flex flex-col gap-2">
+                <h2 className="text-xl">Read-only demo</h2>
+                <p>
+                  Anyone can ask about this collection. Nobody can change it.
+                  {!canWrite && " Run Strata yourself to add your own documents."}
+                </p>
+                <a
+                  href="https://github.com/rakeshnayak2001/strata#quick-start"
+                  className="font-semibold underline underline-offset-4"
+                >
+                  Run it yourself
+                </a>
+              </Panel>
+            ) : (
+              <Uploader
+                collection={current}
+                onDone={() => {
+                  refresh();
+                  void qc.invalidateQueries({ queryKey: ["documents", current.id] });
+                }}
+              />
+            )}
+            <dl className="text-soft grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[15px]">
+              <dt>Split</dt>
+              <dd className="text-ink">{splitting ?? current.chunk_strategy}</dd>
+              <dt>Embeddings</dt>
+              <dd className="text-ink break-words">{current.embedding_model}</dd>
+            </dl>
             {!current.is_public && (
               <Button
                 variant="danger"
@@ -394,9 +378,9 @@ export function Workspace() {
                 Delete collection
               </Button>
             )}
-          </section>
+          </div>
         </div>
       )}
-    </>
+    </Page>
   );
 }

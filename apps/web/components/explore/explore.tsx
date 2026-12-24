@@ -5,18 +5,22 @@ import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 
 import { StaticSpace } from "@/components/explore/static-space";
+import { Page } from "@/components/app/app-shell";
+import { Icon } from "@/components/ui/icons";
 import {
-  Badge,
   Button,
-  Card,
   Empty,
   ErrorNote,
-  Eyebrow,
+  Input,
+  PageTitle,
+  Select,
   Spinner,
 } from "@/components/ui/primitives";
 import { api } from "@/lib/api";
 import { useCollection } from "@/lib/collection";
-import { cx, docColor, ms, pct } from "@/lib/format";
+import { cx, ms, pct } from "@/lib/format";
+import { layerStyle } from "@/lib/layers";
+import { useLayers, useMarks } from "@/lib/layers-context";
 import { useAnimatedScene } from "@/lib/motion";
 import type { ProjectedQuery, RetrievalMode } from "@/lib/types";
 
@@ -30,35 +34,36 @@ const VectorSpace = dynamic(() => import("@/components/explore/vector-space"), {
   ),
 });
 
-function ChunkPanel({ id, onSelect }: { id: string; onSelect: (id: string) => void }) {
+function Passage({ id, onSelect }: { id: string; onSelect: (id: string | null) => void }) {
   const chunk = useQuery({ queryKey: ["chunk", id], queryFn: () => api.chunk(id) });
   if (chunk.isLoading) return <Spinner />;
   if (chunk.error) return <ErrorNote error={chunk.error} />;
   const c = chunk.data!;
   return (
-    <div className="flex flex-col gap-3">
-      <p className="text-muted font-mono text-[11px]">
-        {c.document_title} · chunk #{c.ordinal} · {c.token_count} tokens
-      </p>
-      <p className="font-serif text-xl leading-snug">{c.heading_path.at(-1) ?? c.document_title}</p>
-      <p className="text-muted max-h-72 overflow-y-auto text-sm leading-relaxed whitespace-pre-wrap">
+    <section aria-label="Passage" className="flex flex-col gap-3">
+      <div className="flex items-start justify-between gap-3">
+        <h2 className="text-xl leading-snug">{c.heading_path.at(-1) ?? c.document_title}</h2>
+        <button
+          aria-label="Close passage"
+          className="hover:bg-ground rounded p-1.5"
+          onClick={() => onSelect(null)}
+        >
+          <Icon name="cross" />
+        </button>
+      </div>
+      <p className="text-soft text-sm">{c.document_title}</p>
+      <p className="max-h-[38dvh] overflow-y-auto text-[15px] leading-relaxed whitespace-pre-wrap">
         {c.content}
       </p>
-      <div className="flex justify-between gap-2">
-        {c.previous_id ? (
-          <Button variant="ghost" className="px-0" onClick={() => onSelect(c.previous_id!)}>
-            ← previous chunk
-          </Button>
-        ) : (
-          <span />
-        )}
-        {c.next_id && (
-          <Button variant="ghost" className="px-0" onClick={() => onSelect(c.next_id!)}>
-            next chunk →
-          </Button>
-        )}
+      <div className="flex justify-between">
+        <Button variant="ghost" disabled={!c.previous_id} onClick={() => onSelect(c.previous_id!)}>
+          <Icon name="back" /> Previous
+        </Button>
+        <Button variant="ghost" disabled={!c.next_id} onClick={() => onSelect(c.next_id!)}>
+          Next <Icon name="arrow" />
+        </Button>
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -91,40 +96,38 @@ function CollectionSpace() {
     return () => window.removeEventListener("strata:hover", onHover);
   }, []);
 
-  if (!current) return <Empty title="No collection selected" />;
   const data = projection.data;
+  const { indexOf } = useLayers();
+  const documentOf = new Map(data?.points.map((p) => [p.chunk_id, data.documents[p.doc]?.id]));
+  useMarks(
+    (query?.hits ?? []).map((h) => ({
+      documentId: documentOf.get(h.chunk_id) ?? "",
+      label: "",
+      reading: h.chunk_id === selected,
+    })),
+  );
+
+  if (!current)
+    return (
+      <Page>
+        <Empty title="No collection yet">
+          Add documents first, then come back to see them here.
+        </Empty>
+      </Page>
+    );
 
   return (
-    <div className="flex flex-col gap-6">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <Eyebrow>Explore · {current.name}</Eyebrow>
-          <h1 className="mt-2 font-serif text-4xl md:text-5xl">
-            Fly through <em className="text-amber">the vectors.</em>
-          </h1>
-          <p className="text-muted mt-2 max-w-2xl text-sm">
-            Up to 5,000 chunks projected from {current.embedding_model}&rsquo;s 768 dimensions to 3
-            with PCA and coloured by document.{" "}
-            {animated
-              ? "Drag to orbit, scroll to fly in."
-              : "The static view shows the first two axes."}{" "}
-            Ask something to see where it lands and what the retriever actually returned.
-          </p>
-        </div>
-        {data && (
-          <Badge title="Share of the embeddings' variance the 3 axes keep">
-            PCA keeps{" "}
-            {pct(
-              data.explained_variance.reduce((a, b) => a + b, 0),
-              1,
-            )}{" "}
-            of variance
-          </Badge>
-        )}
-      </header>
+    <Page>
+      <PageTitle title="Where the passages sit">
+        Every passage is a point, close to others that mean something similar. Ask a question to see
+        where it lands and which passages the search returns.{" "}
+        {animated
+          ? "Drag to turn, scroll to fly in, click a point to read it."
+          : "Click a point to read it."}
+      </PageTitle>
 
       <form
-        className="flex flex-wrap gap-2"
+        className="mb-6 flex flex-wrap gap-2"
         onSubmit={async (e) => {
           e.preventDefault();
           if (!text.trim()) return;
@@ -132,6 +135,7 @@ function CollectionSpace() {
           setError(null);
           try {
             setQuery(await api.projectQuery(current.id, text, mode));
+            setSelected(null);
           } catch (err) {
             setError(err);
           } finally {
@@ -139,26 +143,26 @@ function CollectionSpace() {
           }
         }}
       >
-        <input
+        <Input
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder="Where does this question land? e.g. freedom of speech"
-          className="border-line bg-ink focus:border-amber min-w-60 flex-1 rounded-full border px-5 py-2.5 outline-none"
+          placeholder="Where does this question land? Try: freedom of speech"
+          aria-label="Question to place"
+          className="min-w-60 flex-1"
         />
-        <select
+        <Select
+          aria-label="Search with"
           value={mode}
           onChange={(e) => setMode(e.target.value as RetrievalMode)}
-          className="border-line bg-ink rounded-full border px-3 text-sm outline-none"
-          aria-label="Retrieval mode"
         >
           <option value="hybrid_rerank">Hybrid + rerank</option>
           <option value="hybrid">Hybrid</option>
           <option value="vector_rerank">Vector + rerank</option>
-          <option value="vector">Vector</option>
-          <option value="bm25">Keyword</option>
-        </select>
+          <option value="vector">Vector only</option>
+          <option value="bm25">Keyword only</option>
+        </Select>
         <Button type="submit" variant="primary" disabled={busy || !text.trim()}>
-          {busy ? <Spinner /> : "Project"}
+          {busy ? <Spinner /> : "Place it"}
         </Button>
         {query && (
           <Button type="button" variant="ghost" onClick={() => setQuery(null)}>
@@ -168,83 +172,88 @@ function CollectionSpace() {
       </form>
       <ErrorNote error={error ?? projection.error} />
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="border-line relative h-[68dvh] min-h-[420px] overflow-hidden rounded-3xl border">
-          {data && data.points.length > 0 ? (
-            animated ? (
-              <VectorSpace
-                projection={data}
-                query={query}
-                hiddenDocs={hidden}
-                selected={selected}
-                onSelect={setSelected}
-                reducedMotion={false}
-              />
+      <div className="grid grid-cols-1 gap-8 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div>
+          <div className="bg-tint border-ink/35 relative h-[62dvh] min-h-[420px] overflow-hidden rounded-lg border">
+            {data && data.points.length > 0 ? (
+              animated ? (
+                <VectorSpace
+                  projection={data}
+                  query={query}
+                  hiddenDocs={hidden}
+                  selected={selected}
+                  onSelect={setSelected}
+                  reducedMotion={false}
+                />
+              ) : (
+                <StaticSpace
+                  projection={data}
+                  query={query}
+                  hiddenDocs={hidden}
+                  selected={selected}
+                  onSelect={setSelected}
+                />
+              )
+            ) : projection.isLoading ? (
+              <div className="flex size-full items-center justify-center">
+                <Spinner />
+              </div>
             ) : (
-              <StaticSpace
-                projection={data}
-                query={query}
-                hiddenDocs={hidden}
-                selected={selected}
-                onSelect={setSelected}
-              />
-            )
-          ) : projection.isLoading ? (
-            <div className="flex size-full items-center justify-center">
-              <Spinner />
-            </div>
-          ) : (
-            <div className="flex size-full items-center justify-center p-8">
-              <Empty title="Nothing to project">Add documents to this collection first.</Empty>
-            </div>
-          )}
-          {hoverLabel && (
-            <p className="bg-ink/80 border-line pointer-events-none absolute top-4 left-4 max-w-sm rounded-xl border px-3 py-2 text-xs backdrop-blur">
-              {hoverLabel}
-            </p>
-          )}
+              <div className="p-8">
+                <Empty title="Nothing to show yet">Add documents to this collection first.</Empty>
+              </div>
+            )}
+            {hoverLabel && (
+              <p className="bg-ink pointer-events-none absolute top-3 left-3 max-w-sm rounded-sm px-2 py-1 text-sm font-semibold text-white">
+                {hoverLabel}
+              </p>
+            )}
+          </div>
           {data && (
-            <p className="text-muted pointer-events-none absolute bottom-4 left-4 font-mono text-[11px]">
-              {data.points.length} chunks · {data.documents.length} documents
+            <p className="text-soft mt-2 text-sm">
+              {data.points.length} passages in {data.documents.length} documents. Flattening{" "}
+              {current.embedding_model} to three dimensions keeps{" "}
+              {pct(
+                data.explained_variance.reduce((a, b) => a + b, 0),
+                1,
+              )}{" "}
+              of the detail, so near points are a hint, not proof.
             </p>
           )}
         </div>
 
-        <aside className="flex flex-col gap-4">
+        <aside className="bg-tint flex flex-col gap-7 self-start rounded-lg p-5">
+          {selected && <Passage id={selected} onSelect={setSelected} />}
           {query && (
-            <Card className="p-5">
-              <Eyebrow className="mb-3">Retrieved · {ms(query.timings_ms.total)}</Eyebrow>
-              <ol className="flex flex-col gap-1.5">
+            <section aria-label="Returned passages" className="flex flex-col gap-2">
+              <h2 className="text-xl">Returned in {ms(query.timings_ms.total)}</h2>
+              <ol className="-mx-2">
                 {query.hits.map((h) => (
                   <li key={h.chunk_id}>
                     <button
                       className={cx(
-                        "flex w-full items-baseline gap-2 text-left text-xs",
-                        selected === h.chunk_id ? "text-amber" : "hover:text-paper text-muted",
+                        "flex w-full items-baseline gap-2.5 rounded px-2 py-1.5 text-left text-[15px]",
+                        selected === h.chunk_id ? "bg-ground font-semibold" : "hover:bg-ground",
                       )}
                       onClick={() => setSelected(h.chunk_id)}
                     >
-                      <span className="font-mono">{h.rank}.</span>
-                      <span className="truncate">{h.heading ?? h.document_title}</span>
+                      <span className="text-soft tabular-nums">{h.rank}</span>
+                      <span className="line-clamp-2">{h.heading ?? h.document_title}</span>
                     </button>
                   </li>
                 ))}
               </ol>
-            </Card>
-          )}
-          {selected && (
-            <Card className="p-5">
-              <Eyebrow className="mb-3">Chunk</Eyebrow>
-              <ChunkPanel id={selected} onSelect={setSelected} />
-            </Card>
+            </section>
           )}
           {data && (
-            <Card className="p-5">
-              <Eyebrow className="mb-3">Documents</Eyebrow>
-              <ul className="flex max-h-80 flex-col gap-1 overflow-y-auto">
+            <section className="flex flex-col gap-2">
+              <h2 className="text-xl">Documents</h2>
+              <ul className="-mx-2 flex max-h-96 flex-col overflow-y-auto">
                 {data.documents.map((d) => (
                   <li key={d.id}>
                     <button
+                      aria-pressed={!hidden.has(d.index)}
+                      title={hidden.has(d.index) ? "Show" : "Hide"}
                       onClick={() =>
                         setHidden((h) => {
                           const next = new Set(h);
@@ -254,23 +263,23 @@ function CollectionSpace() {
                         })
                       }
                       className={cx(
-                        "flex w-full items-center gap-2 text-left text-xs transition-opacity",
-                        hidden.has(d.index) && "opacity-30",
+                        "hover:bg-ground flex w-full items-center gap-2.5 rounded px-2 py-1 text-left text-[15px]",
+                        hidden.has(d.index) && "text-soft line-through",
                       )}
                     >
                       <span
-                        className="size-2 shrink-0 rounded-full"
-                        style={{ background: docColor(d.index) }}
+                        className="border-ink h-4 w-6 shrink-0 rounded-sm border"
+                        style={hidden.has(d.index) ? undefined : layerStyle(indexOf(d.id))}
                       />
                       <span className="truncate">{d.title}</span>
                     </button>
                   </li>
                 ))}
               </ul>
-            </Card>
+            </section>
           )}
         </aside>
       </div>
-    </div>
+    </Page>
   );
 }

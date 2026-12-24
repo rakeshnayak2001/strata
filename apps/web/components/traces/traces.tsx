@@ -1,31 +1,26 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
 
-import {
-  Badge,
-  Card,
-  Empty,
-  ErrorNote,
-  Eyebrow,
-  PageTitle,
-  Spinner,
-  Stat,
-} from "@/components/ui/primitives";
+import { Page } from "@/components/app/app-shell";
+import { Empty, ErrorNote, Facts, PageTitle, Spinner, Status } from "@/components/ui/primitives";
 import { api } from "@/lib/api";
 import { useCollection } from "@/lib/collection";
 import { ago, cx, ms, pct, usd } from "@/lib/format";
+import { layerStyle } from "@/lib/layers";
 import type { Span, TraceDetail } from "@/lib/types";
 
-const KIND_COLOR: Record<Span["kind"], string> = {
-  request: "bg-paper/30",
-  node: "bg-amber",
-  llm: "bg-[#6fb3b8]",
-  embedding: "bg-[#9aa86b]",
-  retrieval: "bg-[#b48ccf]",
-  cache: "bg-emerald-400",
-  voice: "bg-[#e58f7b]",
+/** Work of the same kind has the same layer. */
+const KINDS: Record<Span["kind"], { label: string; layer: number }> = {
+  request: { label: "Whole request", layer: 8 },
+  node: { label: "Agent step", layer: 1 },
+  retrieval: { label: "Search", layer: 4 },
+  embedding: { label: "Embedding", layer: 3 },
+  llm: { label: "Language model", layer: 5 },
+  cache: { label: "Cache", layer: 10 },
+  voice: { label: "Voice", layer: 7 },
 };
 
 /** Depth of each span in the parent tree, for indentation. */
@@ -61,93 +56,101 @@ function ordered(spans: Span[]): Span[] {
   return out;
 }
 
+const OUTCOMES: Record<string, { label: string; tone: "good" | "warn" | "neutral" }> = {
+  answered: { label: "Answered", tone: "good" },
+  abstained: { label: "Not in the documents", tone: "warn" },
+  small_talk: { label: "Small talk", tone: "neutral" },
+};
+
 function Waterfall({ trace }: { trace: TraceDetail }) {
-  const [hover, setHover] = useState<Span | null>(null);
+  const [picked, setPicked] = useState<string | null>(null);
   const spans = ordered(trace.spans);
   const total = Math.max(trace.duration_ms, 1);
   const depth = depths(trace.spans);
   const root = trace.spans[0];
-  const ids = (root?.attrs.retrieved_chunk_ids as string[] | undefined) ?? [];
+  const passages = (root?.attrs.retrieved_chunk_ids as string[] | undefined) ?? [];
+  const used = new Set(spans.map((s) => s.kind));
+  const span = spans.find((s) => s.id === picked);
+  const outcome = trace.outcome ? OUTCOMES[trace.outcome] : undefined;
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-3">
+        <h2 className="text-2xl leading-snug">{trace.question}</h2>
+        <div className="flex flex-wrap gap-x-4">
+          {trace.status !== "ok" && <Status tone="bad">{trace.status}</Status>}
+          {outcome && <Status tone={outcome.tone}>{outcome.label}</Status>}
+          {trace.cache_hit && <Status>From the cache</Status>}
+          {root?.attrs.voice === true && <Status>Asked by voice</Status>}
+          {root?.attrs.interrupted === true && <Status tone="warn">Interrupted</Status>}
+        </div>
+        {trace.answer && <p className="max-w-[70ch] leading-relaxed">{trace.answer}</p>}
+      </div>
+      <Facts
+        items={[
+          { label: "Total time", value: ms(trace.duration_ms) },
+          ...(typeof root?.attrs.first_audio_ms === "number"
+            ? [{ label: "First sound", value: ms(root.attrs.first_audio_ms) }]
+            : []),
+          { label: "Passages read", value: passages.length },
+          { label: "Tokens", value: trace.input_tokens + trace.output_tokens },
+          { label: "Cost", value: usd(trace.cost_usd) },
+        ]}
+      />
       <div>
-        <p className="font-serif text-2xl leading-snug">{trace.question}</p>
-        <div className="text-muted mt-2 flex flex-wrap gap-2 font-mono text-[11px]">
-          <Badge tone={trace.status === "ok" ? "good" : "bad"}>{trace.status}</Badge>
-          {trace.route && <Badge>{trace.route}</Badge>}
-          {trace.outcome && (
-            <Badge tone={trace.outcome === "answered" ? "good" : "warn"}>{trace.outcome}</Badge>
-          )}
-          {trace.cache_hit && <Badge tone="good">cache hit</Badge>}
-          {root?.attrs.voice === true && <Badge tone="accent">voice</Badge>}
-          {root?.attrs.interrupted === true && <Badge tone="warn">interrupted</Badge>}
-          {typeof root?.attrs.first_audio_ms === "number" && (
-            <span>first audio {ms(root.attrs.first_audio_ms)} ·</span>
-          )}
-          <span>{ms(trace.duration_ms)}</span>
-          <span>· {trace.input_tokens + trace.output_tokens} tokens</span>
-          <span>· {usd(trace.cost_usd)}</span>
-          <span>· {ids.length} chunks in context</span>
-        </div>
-      </div>
-      <div className="flex flex-col gap-1">
-        {spans.map((s) => (
-          <div
-            key={s.id}
-            onMouseEnter={() => setHover(s)}
-            onMouseLeave={() => setHover(null)}
-            className="grid grid-cols-[minmax(140px,220px)_1fr_64px] items-center gap-3 text-xs"
-          >
-            <span
-              className="truncate font-mono"
-              style={{ paddingLeft: (depth.get(s.id) ?? 0) * 12 }}
-            >
-              {s.name}
-            </span>
-            <div className="bg-line/40 relative h-3 rounded">
-              <div
+        <ul className="text-soft mb-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">
+          {Object.entries(KINDS)
+            .filter(([kind]) => used.has(kind as Span["kind"]))
+            .map(([kind, { label, layer }]) => (
+              <li key={kind} className="flex items-center gap-2">
+                <span
+                  className="border-ink h-3.5 w-5 rounded-sm border"
+                  style={layerStyle(layer)}
+                />
+                {label}
+              </li>
+            ))}
+        </ul>
+        <ol className="-mx-2">
+          {spans.map((s) => (
+            <li key={s.id}>
+              <button
+                aria-expanded={picked === s.id}
+                onClick={() => setPicked(picked === s.id ? null : s.id)}
                 className={cx(
-                  "absolute inset-y-0 rounded",
-                  KIND_COLOR[s.kind] ?? "bg-muted",
-                  s.status !== "ok" && "bg-red-500",
+                  "hover:bg-tint grid w-full grid-cols-[minmax(110px,200px)_1fr_64px] items-center gap-3 rounded px-2 py-1 text-left text-sm",
+                  picked === s.id && "bg-tint",
                 )}
-                style={{
-                  left: `${Math.min(100, (s.start_ms / total) * 100)}%`,
-                  width: `max(2px, ${Math.min(100, (s.duration_ms / total) * 100)}%)`,
-                }}
-              />
-            </div>
-            <span className="text-muted text-right font-mono">{ms(s.duration_ms)}</span>
-          </div>
-        ))}
+              >
+                <span
+                  className="truncate font-mono"
+                  style={{ paddingLeft: (depth.get(s.id) ?? 0) * 12 }}
+                >
+                  {s.name}
+                </span>
+                <span className="relative h-4">
+                  <span
+                    className="border-ink absolute inset-y-0 rounded-sm border"
+                    style={{
+                      ...(s.status === "ok"
+                        ? layerStyle(KINDS[s.kind]?.layer ?? 0)
+                        : { background: "var(--color-fail)" }),
+                      left: `${Math.min(99, (s.start_ms / total) * 100)}%`,
+                      width: `max(4px, ${Math.min(100, (s.duration_ms / total) * 100)}%)`,
+                    }}
+                  />
+                </span>
+                <span className="text-soft text-right tabular-nums">{ms(s.duration_ms)}</span>
+              </button>
+              {picked === s.id && span && (
+                <pre className="bg-tint mb-2 max-h-80 overflow-auto rounded-md px-4 py-3 font-mono text-[13px] whitespace-pre-wrap">
+                  {`Starts at ${ms(span.start_ms)}\n${JSON.stringify(span.attrs, null, 2)}`}
+                </pre>
+              )}
+            </li>
+          ))}
+        </ol>
+        <p className="text-soft mt-2 text-sm">Open a row to see what went in and came out.</p>
       </div>
-      <div className="text-muted flex flex-wrap gap-3 font-mono text-[10px]">
-        {(["node", "llm", "embedding", "retrieval", "cache", "voice"] as const).map((k) => (
-          <span key={k} className="flex items-center gap-1.5">
-            <span className={cx("size-2 rounded-sm", KIND_COLOR[k])} /> {k}
-          </span>
-        ))}
-      </div>
-      <Card className="min-h-28 p-4">
-        {hover ? (
-          <pre className="text-muted overflow-x-auto font-mono text-[11px] whitespace-pre-wrap">
-            {hover.name} · starts at {ms(hover.start_ms)}
-            {"\n"}
-            {JSON.stringify(hover.attrs, null, 2)}
-          </pre>
-        ) : (
-          <p className="text-muted text-xs">
-            Hover a span to see its attributes: tokens, cost, the node&rsquo;s output, retrieval
-            queries.
-          </p>
-        )}
-      </Card>
-      {trace.answer && (
-        <div>
-          <Eyebrow className="mb-2">Answer</Eyebrow>
-          <p className="text-sm leading-relaxed">{trace.answer}</p>
-        </div>
-      )}
     </div>
   );
 }
@@ -183,92 +186,79 @@ export function Traces() {
   const s = stats.data;
 
   return (
-    <>
-      <PageTitle
-        eyebrow="Traces"
-        title={
-          <>
-            Every request, <em className="text-amber">on show.</em>
-          </>
-        }
-      >
-        Each answer stores a trace: every agent node, model call and retrieval stage with its
-        timing, tokens and cost, plus the chunks that went into the context.
+    <Page>
+      <PageTitle title="Traces">
+        Every question you ask leaves a record: each step, what it cost, how long it took and which
+        passages it read.
       </PageTitle>
       <ErrorNote error={stats.error ?? list.error} />
-      <div className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat
-          label="Queries"
-          value={s?.queries ?? "–"}
-          hint={s ? `${usd(s.total_cost_usd)} total` : undefined}
+      {s && s.queries > 0 && (
+        <Facts
+          className="mb-8"
+          items={[
+            { label: "Questions", value: s.queries, note: `${usd(s.total_cost_usd)} in total` },
+            {
+              label: "Typical time",
+              value: ms(s.latency_p50_uncached_ms ?? s.latency_p50_ms),
+              note:
+                s.latency_p50_cached_ms != null
+                  ? `${ms(s.latency_p50_cached_ms)} from the cache`
+                  : undefined,
+            },
+            { label: "From the cache", value: pct(s.cache_hit_rate) },
+            {
+              label: "Supported answers",
+              value: pct(s.grounded_rate),
+              note: `${pct(s.abstention_rate)} declined`,
+            },
+          ]}
         />
-        <Stat
-          label="Cache hit rate"
-          value={pct(s?.cache_hit_rate)}
-          hint={
-            s
-              ? `${s.cache_entries} cached ${s.cache_entries === 1 ? "answer" : "answers"}`
-              : undefined
-          }
-        />
-        <Stat
-          label="p50 latency"
-          value={ms(s?.latency_p50_uncached_ms ?? s?.latency_p50_ms)}
-          hint={
-            s?.latency_p50_cached_ms != null
-              ? `cache hits: ${ms(s.latency_p50_cached_ms)}${s.latency_saved_ms == null ? "" : " · median difference " + ms(s.latency_saved_ms)}`
-              : "uncached answers"
-          }
-        />
-        <Stat
-          label="Grounded answers"
-          value={pct(s?.grounded_rate)}
-          hint={s ? `abstained on ${pct(s.abstention_rate)}` : undefined}
-        />
-      </div>
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[340px_minmax(0,1fr)]">
-        <Card className="max-h-[70dvh] overflow-y-auto p-2">
-          {list.isLoading ? (
-            <div className="p-4">
-              <Spinner />
-            </div>
-          ) : !list.data?.length ? (
-            <p className="text-muted p-4 text-sm">No traces yet. Ask something in Chat.</p>
-          ) : (
-            list.data.map((t) => (
-              <button
-                key={t.id}
-                onClick={() => setSelected(t.id)}
-                className={cx(
-                  "flex w-full flex-col gap-1 rounded-xl px-3 py-2.5 text-left transition-colors",
-                  active === t.id ? "bg-ink" : "hover:bg-ink/60",
-                )}
-              >
-                <span className="line-clamp-2 text-sm">{t.question ?? "(no question)"}</span>
-                <span className="text-muted flex gap-2 font-mono text-[10px]">
-                  <span className={t.status === "ok" ? "" : "text-red-300"}>
-                    {ms(t.duration_ms)}
+      )}
+      {list.isLoading ? (
+        <Spinner />
+      ) : !list.data?.length && !active ? (
+        <Empty title="Nothing here yet">
+          <Link href="/app/chat" className="text-ink font-semibold underline underline-offset-4">
+            Ask a question
+          </Link>{" "}
+          and its trace appears here. Only you can see your traces.
+        </Empty>
+      ) : (
+        <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[320px_minmax(0,1fr)]">
+          <ol className="bg-tint max-h-[70dvh] overflow-y-auto rounded-lg p-2">
+            {list.data?.map((t) => (
+              <li key={t.id}>
+                <button
+                  aria-current={active === t.id || undefined}
+                  onClick={() => setSelected(t.id)}
+                  className={cx(
+                    "flex w-full flex-col gap-0.5 rounded-md px-3 py-2 text-left",
+                    active === t.id ? "bg-ground" : "hover:bg-ground/60",
+                  )}
+                >
+                  <span className="line-clamp-2 leading-snug font-semibold">
+                    {t.question ?? "(no question)"}
                   </span>
-                  {t.cache_hit && <span className="text-emerald-300">cached</span>}
-                  {t.outcome && <span>{t.outcome}</span>}
-                  <span>{ago(t.started_at)}</span>
-                </span>
-              </button>
-            ))
-          )}
-        </Card>
-        <Card className="p-6">
-          {!active ? (
-            <Empty title="Pick a trace" />
-          ) : detail.isLoading ? (
+                  <span className="text-soft flex gap-3 text-sm tabular-nums">
+                    <span className={t.status === "ok" ? "" : "text-fail"}>
+                      {ms(t.duration_ms)}
+                    </span>
+                    {t.cache_hit && <span>cached</span>}
+                    <span>{ago(t.started_at)}</span>
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ol>
+          {detail.isLoading ? (
             <Spinner />
           ) : detail.data ? (
-            <Waterfall trace={detail.data} />
+            <Waterfall key={detail.data.id} trace={detail.data} />
           ) : (
             <ErrorNote error={detail.error} />
           )}
-        </Card>
-      </div>
-    </>
+        </div>
+      )}
+    </Page>
   );
 }

@@ -1,185 +1,176 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
 
-import { ApiStatus } from "@/components/ui/api-status";
+import { Column } from "@/components/app/column";
+import { Button, Input, Select } from "@/components/ui/primitives";
+import { apiFetch, type Health } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { CollectionProvider, useCollection } from "@/lib/collection";
 import { cx } from "@/lib/format";
+import { LayersProvider } from "@/lib/layers-context";
 
 const NAV = [
-  { href: "/app", label: "Workspace", hint: "Collections & documents" },
-  { href: "/app/chat", label: "Chat", hint: "Ask the agent" },
-  { href: "/app/explore", label: "Explore", hint: "Vector space" },
-  { href: "/app/evals", label: "Evals", hint: "Benchmarks & runs" },
-  { href: "/app/traces", label: "Traces", hint: "Every request" },
-  { href: "/app/connect", label: "Connect", hint: "MCP & API keys" },
+  { href: "/app/chat", label: "Ask" },
+  { href: "/app/explore", label: "Explore" },
+  { href: "/app", label: "Documents" },
+  { href: "/app/evals", label: "Evals" },
+  { href: "/app/traces", label: "Traces" },
+  { href: "/app/connect", label: "Connect" },
 ];
 
 function CollectionPicker() {
-  const { collections, current, select, loading } = useCollection();
-  if (loading) return <div className="bg-line h-9 animate-pulse rounded-xl" />;
-  if (!collections.length) return <p className="text-muted text-xs">No collections yet.</p>;
+  const { collections, current, select } = useCollection();
+  if (!current) return null;
+  if (collections.length === 1)
+    return <span className="text-soft truncate text-[15px]">{current.name}</span>;
   return (
-    <label className="flex flex-col gap-1.5">
-      <span className="text-muted font-mono text-[10px] tracking-[0.2em] uppercase">
-        Collection
-      </span>
-      <select
-        value={current?.id ?? ""}
-        onChange={(e) => select(e.target.value)}
-        className="border-line bg-ink focus:border-amber w-full rounded-xl border px-3 py-2 text-sm outline-none"
-      >
-        {collections.map((c) => (
-          <option key={c.id} value={c.id}>
-            {c.name}
-          </option>
-        ))}
-      </select>
-    </label>
+    <Select
+      aria-label="Collection"
+      className="w-44 md:w-56"
+      value={current.id}
+      onChange={(e) => select(e.target.value)}
+    >
+      {collections.map((c) => (
+        <option key={c.id} value={c.id}>
+          {c.name}
+        </option>
+      ))}
+    </Select>
   );
 }
 
-function AuthBox() {
+/** Shown only where sign-in exists. The public demo needs none. */
+function Account() {
   const auth = useAuth();
+  const [open, setOpen] = useState(false);
   const [email, setEmail] = useState("");
-  const [sent, setSent] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  if (!auth.enabled) {
+  const [message, setMessage] = useState<string | null>(null);
+  if (!auth.enabled) return null;
+  if (auth.session)
     return (
-      <p className="text-muted text-xs leading-relaxed">
-        Demo mode: anyone can query the public collection. Sign-in appears when Supabase is
-        configured.
-      </p>
+      <Button variant="ghost" title={auth.email ?? undefined} onClick={() => void auth.signOut()}>
+        Sign out
+      </Button>
     );
-  }
-  if (auth.session) {
-    return (
-      <div className="flex items-center justify-between gap-2 text-xs">
-        <span className="text-muted truncate">{auth.email}</span>
-        <button className="text-muted hover:text-paper" onClick={() => void auth.signOut()}>
-          Sign out
-        </button>
-      </div>
-    );
-  }
   return (
-    <form
-      className="flex flex-col gap-2"
-      onSubmit={async (e) => {
-        e.preventDefault();
-        setError(null);
-        try {
-          await auth.signInWithEmail(email);
-          setSent(true);
-        } catch (err) {
-          setError(err instanceof Error ? err.message : "Sign-in failed");
-        }
-      }}
-    >
-      <p className="text-muted text-xs">Sign in to create private collections.</p>
-      {sent ? (
-        <p className="text-amber text-xs">Check your inbox for a sign-in link.</p>
-      ) : (
-        <>
-          <input
+    <div className="relative">
+      <Button aria-expanded={open} onClick={() => setOpen(!open)}>
+        Sign in
+      </Button>
+      {open && (
+        <form
+          className="bg-ground border-ink absolute top-12 right-0 z-50 flex w-72 flex-col gap-3 rounded-lg border p-4"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            try {
+              await auth.signInWithEmail(email);
+              setMessage("Check your inbox for a sign-in link.");
+            } catch (err) {
+              setMessage(err instanceof Error ? err.message : "Sign-in failed. Try again.");
+            }
+          }}
+        >
+          <p className="text-soft text-sm">Sign in to add your own documents.</p>
+          <Input
             type="email"
             required
+            aria-label="Email"
+            placeholder="you@example.com"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="you@example.com"
-            className="border-line bg-ink focus:border-amber rounded-xl border px-3 py-2 text-xs outline-none"
           />
-          <div className="flex gap-2">
-            <button type="submit" className="bg-amber text-ink flex-1 rounded-full py-1.5 text-xs">
-              Email link
-            </button>
-            <button
-              type="button"
-              onClick={() => void auth.signInWithGitHub()}
-              className="border-line flex-1 rounded-full border py-1.5 text-xs"
-            >
-              GitHub
-            </button>
-          </div>
-        </>
+          <Button type="submit" variant="primary">
+            Email me a link
+          </Button>
+          <Button type="button" onClick={() => void auth.signInWithGitHub()}>
+            Continue with GitHub
+          </Button>
+          {message && (
+            <p role="status" className="text-sm">
+              {message}
+            </p>
+          )}
+        </form>
       )}
-      {error && <p className="text-xs text-red-300">{error}</p>}
-    </form>
+    </div>
+  );
+}
+
+function Outage() {
+  const health = useQuery({
+    queryKey: ["health"],
+    queryFn: () => apiFetch<Health>("/healthz"),
+    refetchInterval: (q) => (q.state.status === "error" ? 10_000 : false),
+  });
+  if (!health.error) return null;
+  return (
+    <p role="alert" className="bg-fail px-5 py-2 text-[15px] text-white">
+      The server isn&rsquo;t answering. Trying again every 10 seconds.
+    </p>
   );
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const pathname = usePathname();
-  const [open, setOpen] = useState(false);
-
+  const pathname = usePathname().replace(/(.)\/$/, "$1");
   return (
     <CollectionProvider>
-      <div className="flex min-h-dvh">
-        <aside
-          className={cx(
-            "border-line bg-ink fixed inset-y-0 left-0 z-40 flex w-64 flex-col gap-6 border-r px-5 py-6 transition-transform md:translate-x-0",
-            open ? "translate-x-0" : "-translate-x-full",
-          )}
-        >
-          <Link href="/" className="font-serif text-3xl leading-none">
-            Strata<span className="text-amber">.</span>
-          </Link>
-          <CollectionPicker />
-          <nav className="flex flex-col gap-1">
-            {NAV.map((item) => {
-              const active =
-                item.href === "/app" ? pathname === "/app" : pathname.startsWith(item.href);
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  onClick={() => setOpen(false)}
-                  className={cx(
-                    "group rounded-xl px-3 py-2 transition-colors",
-                    active ? "bg-ink-soft text-paper" : "text-muted hover:text-paper",
-                  )}
-                >
-                  <span className="flex items-center gap-2 text-sm">
-                    <span
-                      className={cx("size-1.5 rounded-full", active ? "bg-amber" : "bg-line")}
-                    />
-                    {item.label}
-                  </span>
-                  <span className="text-muted block pl-3.5 text-[11px]">{item.hint}</span>
-                </Link>
-              );
-            })}
-          </nav>
-          <div className="mt-auto flex flex-col gap-4">
-            <AuthBox />
-            <ApiStatus />
-          </div>
-        </aside>
-        {open && (
-          <button
-            aria-label="Close menu"
-            className="fixed inset-0 z-30 bg-black/60 md:hidden"
-            onClick={() => setOpen(false)}
-          />
-        )}
-        <div className="flex min-w-0 flex-1 flex-col md:pl-64">
-          <div className="border-line flex items-center justify-between border-b px-5 py-3 md:hidden">
-            <span className="font-serif text-2xl">
-              Strata<span className="text-amber">.</span>
-            </span>
-            <button onClick={() => setOpen(true)} className="text-muted text-sm">
-              Menu
-            </button>
-          </div>
-          <main className="mx-auto w-full max-w-7xl flex-1 px-5 py-8 md:px-10 md:py-12">
-            {children}
-          </main>
+      <LayersProvider>
+        <div>
+          <aside className="border-ink fixed top-16 bottom-0 left-0 z-20 hidden w-14 border-r md:block">
+            <Column />
+          </aside>
+          <header className="bg-ground border-line sticky top-0 z-30 border-b">
+            <div className="md:hidden">
+              <Column />
+            </div>
+            <div className="flex flex-wrap items-center gap-x-8 px-5 md:h-16 md:flex-nowrap md:px-5">
+              <Link
+                href="/"
+                className="font-sign py-3 text-2xl leading-none font-extrabold tracking-tight"
+              >
+                Strata
+              </Link>
+              <div className="ml-auto flex items-center gap-3 md:order-last">
+                <CollectionPicker />
+                <Account />
+              </div>
+              <nav
+                aria-label="Main"
+                className="-mx-5 flex w-[calc(100%+2.5rem)] [scrollbar-width:none] justify-between overflow-x-auto px-3 md:mx-0 md:h-full md:w-auto md:gap-1 md:px-0"
+              >
+                {NAV.map((item) => {
+                  const active =
+                    item.href === "/app" ? pathname === "/app" : pathname.startsWith(item.href);
+                  return (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      aria-current={active ? "page" : undefined}
+                      className={cx(
+                        "flex items-center border-b-[3px] px-2 py-2.5 text-sm font-semibold transition-colors md:px-2.5 md:pt-3 md:text-[15px]",
+                        active ? "border-ink" : "text-soft hover:text-ink border-transparent",
+                      )}
+                    >
+                      {item.label}
+                    </Link>
+                  );
+                })}
+              </nav>
+            </div>
+            <Outage />
+          </header>
+          <main className="md:pl-14">{children}</main>
         </div>
-      </div>
+      </LayersProvider>
     </CollectionProvider>
   );
+}
+
+/** Page margins for screens that read top to bottom. Leaves room for the column's flags. */
+export function Page({ children }: { children: ReactNode }) {
+  return <div className="mx-auto max-w-[1240px] px-5 py-8 md:px-8 md:py-10">{children}</div>;
 }

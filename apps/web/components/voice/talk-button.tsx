@@ -2,20 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { Icon } from "@/components/ui/icons";
 import { cx } from "@/lib/format";
 import type { Voice } from "@/lib/voice/use-voice";
 
 /** Released sooner than this, a press was a tap: keep recording until the next one. */
 const HOLD_MS = 350;
-
-function MicrophoneIcon() {
-  return (
-    <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" aria-hidden>
-      <rect x="9" y="3" width="6" height="11" rx="3" strokeWidth="1.6" />
-      <path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3" strokeWidth="1.6" strokeLinecap="round" />
-    </svg>
-  );
-}
 
 /** Hold to talk, or tap to start and tap again to finish. */
 export function TalkButton({ voice }: { voice: Voice }) {
@@ -58,21 +50,18 @@ export function TalkButton({ voice }: { voice: Voice }) {
       }}
       onContextMenu={(e) => e.preventDefault()} // a long press on a phone
       className={cx(
-        "relative inline-flex size-11 shrink-0 touch-none items-center justify-center rounded-full border transition-colors select-none",
-        "focus-visible:outline-amber focus-visible:outline-2 focus-visible:outline-offset-2",
-        recording
-          ? "border-amber bg-amber text-ink"
-          : "border-line text-paper hover:border-amber hover:text-amber",
+        "relative inline-flex size-11 shrink-0 touch-none items-center justify-center rounded-md transition-colors select-none",
+        recording ? "bg-evidence text-ink" : "hover:bg-tint",
       )}
     >
       {recording && (
         <span
           aria-hidden
-          className="border-amber pointer-events-none absolute inset-0 rounded-full border-2 transition-transform duration-75"
-          style={{ transform: `scale(${1 + Math.min(0.7, voice.level * 5)})` }}
+          className="bg-ink pointer-events-none absolute inset-x-1.5 bottom-1 h-1 origin-left rounded-full transition-transform duration-75"
+          style={{ transform: `scaleX(${0.08 + Math.min(0.92, voice.level * 6)})` }}
         />
       )}
-      <MicrophoneIcon />
+      <Icon name="mic" className="size-5" />
     </button>
   );
 }
@@ -106,21 +95,26 @@ export function VoiceStatus({ voice, step }: { voice: Voice; step: string | null
 
   if (!text && !voice.notice) return null;
   return (
-    <div className="text-muted flex min-h-6 flex-wrap items-center gap-x-3 gap-y-1 px-4 text-xs">
-      <span role="status" className={cx(!text && "text-amber")}>
+    <div className="flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1 text-[15px]">
+      <span role="status" className={cx("font-semibold", !text && "text-warn")}>
         {text ?? voice.notice}
       </span>
       {voice.phase === "listening" && (
-        <span className={cx("font-mono", limit - seconds <= 5 && "text-amber")}>
-          {seconds}s / {limit}s
+        <span
+          className={cx(
+            "text-soft tabular-nums",
+            limit - seconds <= 5 && "text-warn font-semibold",
+          )}
+        >
+          {seconds} of {limit} seconds
         </span>
       )}
       {busy && (
         <>
-          <button type="button" className="text-amber hover:underline" onClick={voice.cancel}>
+          <button type="button" className="underline underline-offset-4" onClick={voice.cancel}>
             Stop
           </button>
-          {voice.interruptBySpeaking && <span>or just start talking</span>}
+          {voice.interruptBySpeaking && <span className="text-soft">or just start talking</span>}
         </>
       )}
     </div>

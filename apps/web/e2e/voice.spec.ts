@@ -72,7 +72,7 @@ test("a blocked microphone explains itself and typing still works", async ({ bro
   await expect(page.getByText(/Microphone access is blocked/)).toBeVisible();
   await page.getByPlaceholder(/^Ask /).fill("What does Article 21 protect?");
   await page.getByRole("button", { name: "Ask", exact: true }).click();
-  await expect(page.getByText(/grounded/).first()).toBeVisible();
+  await expect(page.getByText(/supported by its sources/).first()).toBeVisible();
   await context.close();
 });
 

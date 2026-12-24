@@ -248,9 +248,20 @@ Run it against a disposable local API with offline providers.
 
 ## Phase 9 · Visualizing retrieval
 
-The particle stack runs in a vertex shader. The browser sends pointer and
-time uniforms instead of moving every point on the main thread. The pipeline
-and letter transition follow scroll progress so they reverse naturally.
+The first version of the interface was near-black with an amber accent, an
+italic serif and four scroll effects. It could have belonged to any AI product,
+and the effects explained nothing about this one. The replacement draws the
+collection as a stratigraphic column: one layer per document, as thick as its
+passages. The same colour and hatch identify a document in the column, the
+citations, the sources, the 3D view and the document list, so an answer can be
+matched to its source by eye. The landing page is the Constitution drawn that
+way from its real passage counts, and its example answers are recorded from the
+live demo. The effects and three animation libraries are gone. The system is
+described in [apps/web/DESIGN.md](../apps/web/DESIGN.md).
+
+In the sources, the words an answer repeats are marked in the passage. The
+interface finds them itself by matching text, so a mark can't appear on words
+that aren't there. A paraphrased answer gets no mark.
 
 PCA lets the API reuse the same mean, axes and scale for new queries. A
 query can therefore appear immediately without refitting. The retrieval
@@ -260,8 +271,8 @@ The fit runs off the event loop. Its cache holds at most 16 collections,
 each sampled by stable UUID order up to 5,000 points. A count or newest
 chunk change invalidates the fit. Missing axes are zero for tiny collections.
 
-Reduced motion and browsers without WebGL get a static SVG document and
-a keyboard-accessible two-axis projection with the same retrieval links.
+Reduced motion and browsers without WebGL get a
+keyboard-accessible two-axis projection with the same retrieval links.
 
 
 ## Phase 10 · Operating the demo

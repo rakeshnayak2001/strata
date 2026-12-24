@@ -19,7 +19,7 @@ test("upload, ask, inspect a trace, connect and revoke", async ({ page }) => {
   const ask = page.getByPlaceholder("Ask " + name + "…");
   await ask.fill("When may customers return a book?");
   await button("Ask").click();
-  await expect(page.getByText(/grounded ·/).first()).toBeVisible();
+  await expect(page.getByText(/supported by its sources/).first()).toBeVisible();
   await page.goto("/app/traces");
   await expect(page.getByText("node:critic", { exact: true })).toBeVisible();
   await page.goto("/app/evals");

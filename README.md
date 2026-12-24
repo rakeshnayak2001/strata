@@ -2,7 +2,7 @@
 
 **Ask a question, inspect the evidence, and give another agent access to the same documents.** Strata indexes files and URLs, combines semantic and keyword retrieval, and streams a cited answer. A critic checks each draft against the retrieved passages. The same services power the browser and an MCP server.
 
-![Strata’s interactive document stack scattering under the pointer](docs/images/hero.gif)
+![The Constitution of India drawn as layers of ground. A question drills down to the article that answers it, and stops at the surface when no article does](docs/images/hero.gif)
 
 **[Live demo](https://strata-api-beta.vercel.app/app/chat)** · [MCP setup](docs/MCP.md) · [Deploy](docs/DEPLOY.md) · [Design decisions](docs/DESIGN_DECISIONS.md) · [Interview notes](docs/INTERVIEW_NOTES.md)
 
@@ -65,7 +65,7 @@ flowchart LR
   Evals --> DB
 ```
 
-- **Workspace** accepts PDF, DOCX, Markdown, plain text and URLs. Choose fixed, recursive or semantic chunking. Follow the ingestion job through indexing over server-sent events.
+- **Documents** accepts PDF, DOCX, Markdown, plain text and URLs. Choose fixed, recursive or semantic chunking. Follow the ingestion job through indexing over server-sent events.
 - **Chat** shows the graph timeline, draft replacement, groundedness and numbered citations. Follow-ups use a rolling summary. Standalone verified answers can be reused above a cosine floor of 0.95 with a key-term guard.
 - **Voice** takes the same question aloud and answers aloud, through the same agent. Hold or tap to talk, correct the transcript, and interrupt by talking over the answer. See [Voice](#voice).
 - **Explore** projects stored embeddings with PCA. Select a chunk or query the cloud. Lines show actual retrieval results. A static two-axis view works with reduced motion or WebGL unavailable.
@@ -76,9 +76,9 @@ flowchart LR
 
 A spoken question becomes text and goes to the same agent as a typed one. The answer comes back as two or three sentences.
 
-![On the live demo: a spoken question about the President's term, an interruption with “What about the Vice President?”, and Article 67 lit in the vector space](docs/images/voice.gif)
+![A spoken question about the President's term, an interruption with “What about the Vice President?”, and Article 67 marked in the passage while it is read aloud](docs/images/voice.gif)
 
-*Recorded on the live demo with a synthetic voice.*
+*The question is a synthetic voice. [Watch it with sound](https://strata-api-beta.vercel.app/voice.mp4).*
 
 - **Nothing unverified is spoken.** A sentence is read aloud only if that exact sentence passed the groundedness check. If the documents don't have the answer, it says so. Citation markers and URLs are never read. Sources are named: "According to Article 21, ...".
 - **Interrupt it.** Press the button or just start talking. The audio stops at once, the running request is cancelled, and your follow-up still knows what you had asked.
@@ -182,7 +182,7 @@ npx playwright test
 
 ## Stack and implementation status
 
-Python 3.11, FastAPI, Pydantic, SQLAlchemy, Alembic, PostgreSQL, pgvector, LangGraph, MCP, sentence-transformers, Gemini, Groq, OpenAI and Anthropic. Next.js 16, React 19, TypeScript, Tailwind 4, TanStack Query, Supabase Auth, React Three Fiber, drei, GSAP, Lenis and Motion.
+Python 3.11, FastAPI, Pydantic, SQLAlchemy, Alembic, PostgreSQL, pgvector, LangGraph, MCP, sentence-transformers, Gemini, Groq, OpenAI and Anthropic. Next.js 16, React 19, TypeScript, Tailwind 4, TanStack Query, Supabase Auth, React Three Fiber and drei.
 
 | Phase | Scope | Status |
 | --- | --- | --- |

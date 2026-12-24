@@ -1,33 +1,30 @@
 import type { Metadata } from "next";
-import { Inter, Instrument_Serif, JetBrains_Mono } from "next/font/google";
+import {
+  Atkinson_Hyperlegible_Mono,
+  Atkinson_Hyperlegible_Next,
+  National_Park,
+} from "next/font/google";
+
 import { Providers } from "@/components/providers";
 
 import "./globals.css";
 
-// Visual language: a serif display face with italic accents, a clean sans
-// for UI text, and a mono for chunk ids, scores and code.
-const sans = Inter({ variable: "--font-inter", subsets: ["latin"] });
-const serif = Instrument_Serif({
-  variable: "--font-instrument-serif",
-  subsets: ["latin"],
-  weight: "400",
-  style: ["normal", "italic"],
-});
-const mono = JetBrains_Mono({
-  variable: "--font-jetbrains-mono",
-  subsets: ["latin"],
-});
+// Text is set in Atkinson Hyperlegible because legal references mix 1, l and I.
+// Headings are in National Park, drawn from the routed signs on park trails.
+const text = Atkinson_Hyperlegible_Next({ variable: "--font-atkinson", subsets: ["latin"] });
+const mono = Atkinson_Hyperlegible_Mono({ variable: "--font-atkinson-mono", subsets: ["latin"] });
+const sign = National_Park({ variable: "--font-national-park", subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "Strata: your docs, as a tool any AI agent can use",
+  title: "Strata: answers that show the line they came from",
   description:
-    "An agentic RAG engine with hybrid retrieval, a groundedness critic, evals and an MCP server.",
+    "Ask your documents by typing or by voice. Every sentence of the answer is checked against the passage it cites.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${sans.variable} ${serif.variable} ${mono.variable} antialiased`}>
-      <body className="bg-ink text-paper min-h-dvh font-sans">
+    <html lang="en" className={`${text.variable} ${mono.variable} ${sign.variable} antialiased`}>
+      <body className="min-h-dvh font-sans">
         <Providers>{children}</Providers>
       </body>
     </html>
