@@ -3,25 +3,25 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { Page } from "@/components/app/app-shell";
 import {
-  Badge,
   Button,
-  Card,
   CopyButton,
   ErrorNote,
-  Eyebrow,
+  Input,
   PageTitle,
+  Panel,
   Spinner,
 } from "@/components/ui/primitives";
 import { api, useApiUrl } from "@/lib/api";
 import { useCollection } from "@/lib/collection";
-import { ago, cx } from "@/lib/format";
+import { ago } from "@/lib/format";
 
 const TOOLS = [
-  ["list_collections", "Collections you can read, with document counts and chunking."],
-  ["search_knowledge", "Ranked passages (hybrid search + rerank) with section, pages and score."],
-  ["ask", "Strata's checked answer: status, groundedness and numbered sources."],
-  ["ingest_url", "Fetch a page or PDF into one of your collections and wait for it to index."],
+  ["list_collections", "The collections you can read, and how many documents each has."],
+  ["search_knowledge", "The best passages for a query, with section, pages and score."],
+  ["ask", "A checked answer with numbered sources, or word that there isn't one."],
+  ["ingest_url", "Add a web page or PDF to one of your collections."],
 ] as const;
 
 type Client = "claude" | "cursor" | "stdio";
@@ -72,13 +72,13 @@ const CLIENTS: { id: Client; label: string; where: string }[] = [
   {
     id: "claude",
     label: "Claude Desktop",
-    where: "Settings → Developer → Edit Config (claude_desktop_config.json)",
+    where: "Settings, Developer, Edit Config. The file is claude_desktop_config.json.",
   },
-  { id: "cursor", label: "Cursor", where: "~/.cursor/mcp.json, or .cursor/mcp.json in a project" },
+  { id: "cursor", label: "Cursor", where: "~/.cursor/mcp.json, or .cursor/mcp.json in a project." },
   {
     id: "stdio",
-    label: "Local (stdio)",
-    where: "Any client, with the repo and database on the same machine",
+    label: "On this machine",
+    where: "Any client, over stdio, with the repository and database on the same machine.",
   },
 ];
 
@@ -90,8 +90,8 @@ function Keys({ onCreated }: { onCreated: (key: string | null) => void }) {
   const [error, setError] = useState<unknown>(null);
 
   return (
-    <Card className="p-5">
-      <Eyebrow className="mb-4">API keys</Eyebrow>
+    <Panel>
+      <h2 className="mb-3 text-xl">API keys</h2>
       <form
         className="flex flex-wrap gap-2"
         onSubmit={async (e) => {
@@ -109,10 +109,10 @@ function Keys({ onCreated }: { onCreated: (key: string | null) => void }) {
           }
         }}
       >
-        <input
+        <Input
           value={name}
           onChange={(e) => setName(e.target.value)}
-          className="border-line bg-ink focus:border-amber min-w-40 flex-1 rounded-full border px-4 py-2 text-sm outline-none"
+          className="min-w-40 flex-1"
           aria-label="Key name"
         />
         <Button type="submit" variant="primary" disabled={busy || !name}>
@@ -124,22 +124,22 @@ function Keys({ onCreated }: { onCreated: (key: string | null) => void }) {
       </div>
       <ul className="mt-4 flex flex-col gap-2">
         {keys.error ? (
-          <li className="text-muted text-xs">Sign in to manage API keys.</li>
+          <li className="text-soft">Sign in to manage API keys.</li>
         ) : (
           keys.data?.map((k) => (
             <li
               key={k.id}
-              className="border-line flex items-center justify-between gap-3 border-t pt-2 text-sm"
+              className="border-line flex items-center justify-between gap-3 border-t pt-2"
             >
               <div className="min-w-0">
-                <p className="truncate">{k.name}</p>
-                <p className="text-muted font-mono text-[11px]">
-                  {k.prefix}… · created {ago(k.created_at)} ·{" "}
+                <p className="truncate font-semibold">{k.name}</p>
+                <p className="text-soft text-sm">
+                  <span className="font-mono">{k.prefix}…</span> created {ago(k.created_at)},{" "}
                   {k.last_used_at ? `used ${ago(k.last_used_at)}` : "never used"}
                 </p>
               </div>
               <button
-                className="text-muted text-xs hover:text-red-300"
+                className="text-fail text-sm underline underline-offset-4"
                 onClick={async () => {
                   try {
                     await api.revokeApiKey(k.id);
@@ -156,7 +156,7 @@ function Keys({ onCreated }: { onCreated: (key: string | null) => void }) {
           ))
         )}
       </ul>
-    </Card>
+    </Panel>
   );
 }
 
@@ -170,104 +170,89 @@ export function Connect() {
   const config = snippet(client, shownKey, apiUrl);
 
   return (
-    <>
-      <PageTitle
-        eyebrow="Connect"
-        title={
-          <>
-            Your docs, as a tool <em className="text-amber">any agent can use.</em>
-          </>
-        }
-      >
-        Strata is an MCP server. Add it to Claude Desktop or Cursor and your collections become
-        tools the model can call, with the same retrieval, critic and citations as this app.
+    <Page>
+      <PageTitle title="Connect an AI agent">
+        Add Strata to Claude Desktop, Cursor or any MCP client. The model can then search your
+        collections and get the same checked answers as this app.
       </PageTitle>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
-        <div className="flex flex-col gap-6">
+      <div className="grid grid-cols-1 items-start gap-10 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="flex min-w-0 flex-col gap-12">
           {key && (
-            <Card className="border-amber/50 p-5">
-              <Eyebrow className="text-amber mb-2">New key · shown once</Eyebrow>
+            <section className="bg-evidence rounded-lg p-5">
+              <h2 className="mb-2 text-xl">Your new key. Copy it now.</h2>
               <div className="flex items-center gap-3">
-                <code className="bg-ink flex-1 overflow-x-auto rounded-lg px-3 py-2 font-mono text-sm">
-                  {key}
-                </code>
+                <code className="min-w-0 flex-1 overflow-x-auto font-mono">{key}</code>
                 <CopyButton text={key} />
               </div>
-              <p className="text-muted mt-2 text-xs">
-                Only a hash is stored. It&rsquo;s already filled into the config below.
+              <p className="mt-2 text-[15px]">
+                It won&rsquo;t be shown again. It&rsquo;s already in the settings below.
               </p>
-            </Card>
+            </section>
           )}
-          <Card className="p-5">
-            <div className="mb-4 flex flex-wrap gap-2">
+          <section>
+            <div role="group" aria-label="Client" className="mb-3 flex flex-wrap gap-2">
               {CLIENTS.map((c) => (
-                <button
+                <Button
                   key={c.id}
+                  aria-pressed={client === c.id}
+                  variant={client === c.id ? "primary" : "default"}
                   onClick={() => setClient(c.id)}
-                  className={cx(
-                    "rounded-full border px-3 py-1.5 text-sm transition-colors",
-                    client === c.id
-                      ? "border-amber text-paper"
-                      : "border-line text-muted hover:text-paper",
-                  )}
                 >
                   {c.label}
-                </button>
+                </Button>
               ))}
             </div>
-            <p className="text-muted mb-3 text-xs">{CLIENTS.find((c) => c.id === client)?.where}</p>
-            <div className="relative">
-              <pre className="bg-ink border-line overflow-x-auto rounded-xl border p-4 font-mono text-xs leading-relaxed">
+            <p className="text-soft mb-3 text-[15px]">
+              Paste into: {CLIENTS.find((c) => c.id === client)?.where}
+            </p>
+            <div className="bg-ink relative rounded-lg text-white">
+              <pre className="overflow-x-auto p-5 pr-24 font-mono text-sm leading-relaxed">
                 {config}
               </pre>
-              <div className="absolute top-3 right-3">
+              <div className="text-ink absolute top-3 right-3">
                 <CopyButton text={config} />
               </div>
             </div>
-            <p className="text-muted mt-3 text-xs">
-              Without a key, the server answers as the read-only demo user: you can search and ask
-              the public collection{current?.is_public ? ` (${current.name})` : ""}.
+            <p className="text-soft mt-3 max-w-[70ch] text-[15px]">
+              It works without a key too. The agent can then search and ask the public collection
+              {current?.is_public ? `, ${current.name},` : ""} but not change anything.
             </p>
-          </Card>
-          <Card className="p-5">
-            <Eyebrow className="mb-4">Tools the model gets</Eyebrow>
-            <ul className="flex flex-col gap-3">
+          </section>
+          <section>
+            <h2 className="mb-2 text-2xl">What the model can do</h2>
+            <dl className="border-line border-t">
               {TOOLS.map(([name, description]) => (
-                <li key={name} className="flex flex-col gap-0.5 sm:flex-row sm:gap-4">
-                  <code className="text-amber w-40 shrink-0 font-mono text-sm">{name}</code>
-                  <span className="text-muted text-sm">{description}</span>
-                </li>
+                <div
+                  key={name}
+                  className="border-line grid gap-x-6 border-b py-3 sm:grid-cols-[12rem_1fr]"
+                >
+                  <dt className="font-mono font-semibold">{name}</dt>
+                  <dd>{description}</dd>
+                </div>
               ))}
-            </ul>
-            <p className="text-muted mt-4 text-xs">
-              Plus a resource template,{" "}
-              <code className="font-mono">strata://collections/{"{collection}"}</code>, with a
-              Markdown overview of a collection.
+            </dl>
+            <p className="text-soft mt-3 text-[15px]">
+              It can also read{" "}
+              <code className="font-mono text-sm break-all">
+                strata://collections/{"{collection}"}
+              </code>
+              , an overview of a collection.
             </p>
-          </Card>
+          </section>
         </div>
         <div className="flex flex-col gap-6">
-          {access.data?.can_write ? (
-            <Keys onCreated={setKey} />
-          ) : (
-            <p>Sign in to create and manage API keys.</p>
-          )}
-          <Card className="p-5">
-            <Eyebrow className="mb-3">Try it</Eyebrow>
-            <p className="text-muted text-sm">In Claude Desktop, after restarting it:</p>
-            <p className="mt-2 text-sm italic">
-              &ldquo;Use Strata to find what the Constitution says about the minimum age to become
-              President, and cite the article.&rdquo;
-            </p>
-            <div className="mt-4 flex flex-wrap gap-2">
-              <Badge>Streamable HTTP</Badge>
-              <Badge>stdio</Badge>
-              <Badge>Bearer API keys</Badge>
-            </div>
-          </Card>
+          {access.data?.can_write && <Keys onCreated={setKey} />}
+          <Panel className="flex flex-col gap-3">
+            <h2 className="text-xl">Try it</h2>
+            <p>Restart Claude Desktop, then ask:</p>
+            <blockquote className="bg-ground rounded-md p-4">
+              Use Strata to find what the Constitution says about the minimum age to become
+              President, and cite the article.
+            </blockquote>
+          </Panel>
         </div>
       </div>
-    </>
+    </Page>
   );
 }

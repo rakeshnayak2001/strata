@@ -1,300 +1,195 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useRef } from "react";
 
-import { BlueprintReveal } from "@/components/effects/blueprint-reveal";
-import { ExplodedPipeline } from "@/components/effects/exploded-pipeline";
-import { LetterPortal } from "@/components/effects/letter-portal";
-import { SmoothScroll } from "@/components/effects/smooth-scroll";
-import { AppPreview } from "@/components/landing/app-preview";
+import { Hero } from "@/components/landing/hero";
 import { CopyButton } from "@/components/ui/primitives";
 import { api, useApiUrl } from "@/lib/api";
-import { num, pct } from "@/lib/format";
-import { useAnimatedScene } from "@/lib/motion";
-
-const ParticleHero = dynamic(() => import("@/components/effects/particle-hero"), { ssr: false });
+import { pct } from "@/lib/format";
+import { layerStyle } from "@/lib/layers";
+import type { RetrievalMode } from "@/lib/types";
 
 const GITHUB = "https://github.com/rakeshnayak2001/strata";
+const WRAP = "mx-auto max-w-[1240px] px-5 md:px-8";
+const HEADING = "text-[clamp(2.1rem,4.6vw,3.6rem)] leading-[1.02] tracking-[-0.03em]";
+const LINK = "font-semibold underline underline-offset-4 hover:decoration-2";
 
-const FEATURES = [
-  {
-    title: "Hybrid retrieval",
-    body: "pgvector and Postgres full-text search run side by side, fused with Reciprocal Rank Fusion and reranked by a cross-encoder.",
-  },
-  {
-    title: "A critic that says no",
-    body: "Every claim is checked against the passage it cites. If the documents don't support an answer, Strata abstains instead of guessing.",
-  },
-  {
-    title: "An MCP server",
-    body: "Your collections become tools for Claude Desktop, Cursor or any MCP client, over stdio or Streamable HTTP.",
-  },
-  {
-    title: "Evals in CI",
-    body: "A hand-checked golden set scores every retrieval config. CI fails if quality drops below the gate.",
-  },
-  {
-    title: "Traces for every answer",
-    body: "Each agent node, model call and retrieval stage, with timings, tokens, cost and the chunks it saw.",
-  },
-  {
-    title: "A semantic cache",
-    body: "A cache reuses verified answers when meaning and key terms match.",
-  },
+const SEARCHES: { mode: RetrievalMode; label: string; layer: number }[] = [
+  { mode: "bm25", label: "Matching words", layer: 8 },
+  { mode: "vector", label: "Matching meaning", layer: 13 },
+  { mode: "hybrid", label: "Both, merged", layer: 1 },
+  { mode: "hybrid_rerank", label: "Both, then reread", layer: 4 },
 ];
 
-function Numbers() {
+/** Drawn from the benchmark file the API serves, so it can't drift from the real run. */
+function Searches() {
   const bench = useQuery({ queryKey: ["benchmark"], queryFn: api.benchmark, retry: false });
-  const results = bench.data?.results ?? [];
-  const find = (mode: string) =>
-    results.find((r) => r.chunking === "recursive" && r.mode === mode)?.metrics;
-  const vector = find("vector");
-  const best = find("hybrid_rerank");
-  const cache = bench.data?.cache;
-  const safe = cache?.thresholds.find((t) => t.threshold === cache.recommended_threshold);
-  if (!vector || !best) return null;
-  const lift = vector.mrr && best.mrr ? ((best.mrr - vector.mrr) / vector.mrr) * 100 : null;
+  const rows = bench.data?.results.filter((r) => r.chunking === "recursive") ?? [];
+  if (!rows.length) return null;
   return (
-    <section className="mx-auto max-w-7xl px-6 py-28 md:px-10">
-      <p className="text-muted font-mono text-xs tracking-[0.3em] uppercase">Retrieval quality</p>
-      <h2 className="mt-4 max-w-3xl font-serif text-5xl leading-[0.95] md:text-6xl">
-        Numbers from the <em className="text-amber">last benchmark run.</em>
-      </h2>
-      <div className="mt-12 grid gap-px overflow-hidden rounded-3xl border border-[var(--color-line)] bg-[var(--color-line)] sm:grid-cols-2 lg:grid-cols-4">
-        {[
-          [pct(best["hit@1"]), "right source ranked first", `vector only: ${pct(vector["hit@1"])}`],
-          [
-            lift == null ? "–" : `${lift >= 0 ? "+" : ""}${lift.toFixed(0)}%`,
-            "MRR vs vector-only",
-            `${num(vector.mrr)} → ${num(best.mrr)}`,
-          ],
-          [pct(best["hit@k"]), `found in the top ${best.k}`, `${best.n_answerable} questions`],
-          safe?.guarded
-            ? [
-                pct(safe.guarded.hit_rate_on_paraphrases),
-                "of paraphrases served from cache",
-                `${safe.guarded.false_hits} false hits on near-misses at ${safe.threshold.toFixed(2)}`,
-              ]
-            : ["–", "cache", ""],
-        ].map(([value, label, hint]) => (
-          <div key={label} className="bg-ink flex flex-col gap-2 p-8">
-            <p className="font-serif text-6xl">{value}</p>
-            <p className="text-sm">{label}</p>
-            <p className="text-muted font-mono text-[11px]">{hint}</p>
-          </div>
-        ))}
-      </div>
-      <Link href="/app/evals" className="text-muted hover:text-amber mt-6 inline-block text-sm">
-        See every configuration →
-      </Link>
-    </section>
+    <figure className="mt-10">
+      <ul className="flex flex-col gap-3">
+        {SEARCHES.map(({ mode, label, layer }) => {
+          const value = rows.find((r) => r.mode === mode)?.metrics["hit@1"];
+          if (value == null) return null;
+          return (
+            <li key={mode} className="flex items-center gap-4">
+              <span
+                className="border-ink flex h-14 min-w-fit items-center rounded-sm border-2 md:h-16"
+                style={{ ...layerStyle(layer), width: `${value * 86}%` }}
+              >
+                <span className="bg-ground ml-3 rounded-sm px-2 py-0.5 font-semibold whitespace-nowrap">
+                  {label}
+                </span>
+              </span>
+              <span className="font-sign text-2xl font-extrabold tabular-nums">{pct(value)}</span>
+            </li>
+          );
+        })}
+      </ul>
+      <figcaption className="text-soft mt-4 max-w-[70ch]">
+        How often the right article came first, over {rows[0].metrics.n_answerable} hand-checked
+        questions.{" "}
+        <Link href="/app/evals" className={LINK}>
+          See every result
+        </Link>
+      </figcaption>
+    </figure>
   );
 }
 
 export function Landing() {
-  const hero = useRef<HTMLElement>(null);
-  const animated = useAnimatedScene();
   const apiUrl = useApiUrl();
-  const mcpConfig = JSON.stringify(
-    {
-      mcpServers: {
-        strata: { url: `${apiUrl}/mcp/`, headers: { Authorization: "Bearer sk_strata_…" } },
-      },
-    },
-    null,
-    2,
-  );
-
+  const config = JSON.stringify({ mcpServers: { strata: { url: `${apiUrl}/mcp/` } } }, null, 2);
   return (
-    <div className="overflow-x-clip">
-      <SmoothScroll />
-      <header className="fixed inset-x-0 top-0 z-50 mix-blend-difference">
-        <nav className="mx-auto flex max-w-7xl items-center justify-between px-6 py-5 md:px-10">
-          <Link href="/" className="font-serif text-2xl">
-            Strata<span className="text-amber">.</span>
+    <>
+      <header className={`${WRAP} flex items-center justify-between gap-6 py-5`}>
+        <Link href="/" className="font-sign text-3xl leading-none font-extrabold tracking-tight">
+          Strata
+        </Link>
+        <nav aria-label="Main" className="flex items-center gap-5 text-[17px] md:gap-8">
+          <Link href="/app/explore" className="hover:underline max-sm:hidden">
+            Explore
           </Link>
-          <div className="flex items-center gap-6 text-sm">
-            <Link href="/app/evals" className="hidden sm:inline">
-              Evals
-            </Link>
-            <a href={GITHUB} className="hidden sm:inline">
-              GitHub
-            </a>
-            <Link href="/app/chat" className="rounded-full border border-white/60 px-4 py-1.5">
-              Try the demo
-            </Link>
-          </div>
+          <Link href="/app/evals" className="hover:underline max-sm:hidden">
+            Evals
+          </Link>
+          <a href={GITHUB} className="hover:underline">
+            Source
+          </a>
+          <Link href="/app/chat" className={LINK}>
+            Open the app
+          </Link>
         </nav>
       </header>
 
-      {/* Hero: particle strata */}
-      <section ref={hero} className="relative h-dvh min-h-[740px]">
-        <div className="hero-art absolute inset-0">
-          {animated ? (
-            <ParticleHero eventSource={hero} />
-          ) : (
-            <svg
-              aria-hidden="true"
-              className="absolute top-[8%] right-[6%] w-[48%] max-w-[680px]"
-              viewBox="0 0 500 410"
-            >
-              {Array.from({ length: 9 }, (_, i) => (
-                <g key={i} transform={"translate(0 " + (152 - 19 * i) + ")"}>
-                  <path
-                    d="M22 105 275 10 478 115 225 224Z"
-                    stroke={i % 3 === 0 ? "#e0a85a" : "#ede8df"}
-                    strokeDasharray="1 3"
-                    strokeWidth="2"
-                    fill="#151311"
-                  />
-                  <path
-                    d="M105 106 278 40 M124 116 297 50 M143 126 316 60 M163 136 253 102"
-                    stroke="#e0a85a"
-                    strokeDasharray="1 3"
-                    strokeWidth="4"
-                  />
-                </g>
-              ))}
-            </svg>
-          )}
-        </div>
-        <div className="pointer-events-none relative mx-auto flex h-full max-w-7xl flex-col justify-end px-6 pb-16 md:px-10 md:pb-20">
-          <p className="text-muted font-mono text-xs tracking-[0.3em] uppercase">
-            Agentic RAG · MCP server · Evals
-          </p>
-          <h1 className="mt-5 max-w-4xl font-serif text-[clamp(2.9rem,12vw,5rem)] leading-[0.96] lg:max-w-[57%] lg:text-[min(8.2vw,7.6rem)]">
-            Every document, broken down to <em className="text-amber">what matters.</em>
-          </h1>
-          <div className="mt-8 flex flex-wrap items-end justify-between gap-6">
-            <p className="text-muted max-w-xl text-base md:text-lg">
-              Search your documents, check each claim against its source, and share the same
-              knowledge with AI agents through MCP.
+      <main>
+        <Hero />
+
+        <section className="bg-ink text-white">
+          <div className={`${WRAP} pt-6 pb-24 md:pb-32`}>
+            <h2 className={`${HEADING} max-w-[20ch]`}>Below the last layer, it stops</h2>
+            <p className="mt-5 max-w-[50ch] text-lg md:text-xl">
+              Most assistants fill a gap with a guess. Strata has a rule instead: a sentence needs a
+              passage that supports it. If none of the documents do, the answer is that they
+              don&rsquo;t say.
             </p>
-            <div className="pointer-events-auto flex flex-wrap gap-3">
-              <Link
-                href="/app/chat"
-                className="bg-amber text-ink rounded-full px-6 py-3 font-medium"
-              >
-                Ask the Constitution
-              </Link>
-              <a href={GITHUB} className="border-line rounded-full border px-6 py-3">
-                Source
-              </a>
+          </div>
+        </section>
+
+        <section style={{ backgroundColor: "#34b2c9" }}>
+          <div
+            className={`${WRAP} grid items-center gap-x-14 gap-y-10 py-20 md:py-28 lg:grid-cols-[5fr_7fr]`}
+          >
+            <div>
+              <h2 className={HEADING}>Ask out loud. Cut it off.</h2>
+              <p className="mt-5 max-w-[48ch] text-lg">
+                Hold the button and talk. Strata reads back only sentences that passed the check,
+                and names the article as it goes. Start talking again and it stops to listen, with
+                your last question still in mind.
+              </p>
+              <p className="mt-4 max-w-[48ch] text-lg">
+                Speech runs on open models on the same server. Your voice isn&rsquo;t stored.
+              </p>
+              <p className="mt-6 text-lg">
+                <Link href="/app/chat" className={LINK}>
+                  Try it by voice
+                </Link>
+              </p>
+            </div>
+            <video
+              src="/voice.mp4"
+              poster="/voice.jpg"
+              controls
+              playsInline
+              preload="none"
+              aria-label="Recording with sound: a spoken question, an interruption and a follow-up"
+              className="border-ink bg-ground w-full rounded-lg border-2"
+            />
+          </div>
+        </section>
+
+        <section className={`${WRAP} py-20 md:py-28`}>
+          <h2 className={`${HEADING} max-w-[18ch]`}>Two searches, then a closer read</h2>
+          <p className="mt-5 max-w-[50ch] text-lg">
+            One search matches meaning, the other matches words, because &ldquo;Article 21A&rdquo;
+            has no synonym. A second model then reads the best candidates against the question and
+            puts them in order.
+          </p>
+          <Searches />
+        </section>
+
+        <section style={{ backgroundColor: "#b9e4bb" }}>
+          <div
+            className={`${WRAP} grid items-start gap-x-14 gap-y-10 py-20 md:py-28 lg:grid-cols-[7fr_5fr]`}
+          >
+            <div className="bg-ink relative min-w-0 rounded-lg text-white lg:order-first">
+              <pre className="overflow-x-auto p-6 pr-24 font-mono text-[15px] leading-relaxed">
+                {config}
+              </pre>
+              <div className="text-ink absolute top-4 right-4">
+                <CopyButton text={config} />
+              </div>
+            </div>
+            <div className="max-lg:order-first">
+              <h2 className={HEADING}>Your AI agent can ask too</h2>
+              <p className="mt-5 max-w-[48ch] text-lg">
+                Strata is an MCP server. Paste this into Cursor and the model can search the same
+                collections and get the same checked answers.
+              </p>
+              <p className="mt-6 text-lg">
+                <Link href="/app/connect" className={LINK}>
+                  Set up Claude Desktop or another client
+                </Link>
+              </p>
             </div>
           </div>
-          <p className="text-muted mt-10 hidden font-mono text-[11px] md:block">
-            {animated && "Move your cursor through the pages ↑"}
+        </section>
+      </main>
+
+      <footer className={`${WRAP} grid gap-x-14 gap-y-8 py-16 text-lg md:grid-cols-[5fr_7fr]`}>
+        <p className="font-sign text-3xl leading-tight font-extrabold">
+          Designed and built by Rakesh Nayak
+        </p>
+        <div className="flex flex-col gap-4">
+          <p className="max-w-[56ch]">
+            FastAPI, LangGraph and Postgres behind a Next.js app. Every choice is written down,
+            including the experiments that failed.
           </p>
-        </div>
-      </section>
-
-      <ExplodedPipeline />
-
-      {/* Features */}
-      <section className="mx-auto max-w-7xl px-6 py-28 md:px-10">
-        <p className="text-muted font-mono text-xs tracking-[0.3em] uppercase">What you get</p>
-        <h2 className="mt-4 max-w-3xl font-serif text-5xl leading-[0.95] md:text-6xl">
-          Answers with <em className="text-amber">receipts.</em>
-        </h2>
-        <div className="mt-14 grid gap-px overflow-hidden rounded-3xl border border-[var(--color-line)] bg-[var(--color-line)] md:grid-cols-3">
-          {FEATURES.map((f, i) => (
-            <div key={f.title} className="bg-ink flex flex-col gap-3 p-8">
-              <span className="text-amber font-mono text-xs">{String(i + 1).padStart(2, "0")}</span>
-              <h3 className="font-serif text-3xl">{f.title}</h3>
-              <p className="text-muted text-sm leading-relaxed">{f.body}</p>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* Architecture: blueprint lens */}
-      <section className="mx-auto max-w-7xl px-6 py-20 md:px-10">
-        <div className="mb-10 flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <p className="text-muted font-mono text-xs tracking-[0.3em] uppercase">Architecture</p>
-            <h2 className="mt-4 font-serif text-5xl leading-[0.95] md:text-6xl">
-              We drew it. <em className="text-amber">You use it.</em>
-            </h2>
-          </div>
-          <p className="text-muted max-w-sm text-sm">
-            Move the lens over the drawing to see the product underneath.
-          </p>
-        </div>
-        <BlueprintReveal>
-          <AppPreview />
-        </BlueprintReveal>
-      </section>
-
-      <Numbers />
-
-      {/* MCP */}
-      <section className="mx-auto grid max-w-7xl items-center gap-12 px-6 py-28 md:grid-cols-2 md:px-10">
-        <div>
-          <p className="text-muted font-mono text-xs tracking-[0.3em] uppercase">
-            Model Context Protocol
-          </p>
-          <h2 className="mt-4 font-serif text-5xl leading-[0.95] md:text-6xl">
-            Your docs, as a tool <em className="text-amber">any agent can use.</em>
-          </h2>
-          <p className="text-muted mt-6 max-w-md">
-            Paste this into Cursor (or use the Connect page for Claude Desktop) and the model gets
-            <span className="text-paper font-mono"> search_knowledge</span>,
-            <span className="text-paper font-mono"> ask</span> and
-            <span className="text-paper font-mono"> ingest_url</span>, backed by the same retrieval
-            and critic as this site.
-          </p>
-        </div>
-        <div className="relative">
-          <pre className="border-line bg-ink-soft overflow-x-auto rounded-2xl border p-6 font-mono text-xs leading-relaxed">
-            {mcpConfig}
-          </pre>
-          <div className="absolute top-4 right-4">
-            <CopyButton text={mcpConfig} />
-          </div>
-        </div>
-      </section>
-
-      <LetterPortal>
-        <div className="flex flex-col items-center gap-6 px-6 text-center">
-          <p className="text-paper/80 font-mono text-xs tracking-[0.3em] uppercase">
-            You&rsquo;re in
-          </p>
-          <h2 className="font-serif text-5xl leading-[0.95] md:text-7xl">
-            Ask a question. <em className="text-amber">Check the answer.</em>
-          </h2>
-          <div className="flex flex-wrap justify-center gap-3">
-            <Link href="/app/chat" className="bg-amber text-ink rounded-full px-6 py-3 font-medium">
-              Open the demo
-            </Link>
-            <Link
-              href="/app/explore"
-              className="bg-ink/60 rounded-full border border-white/30 px-6 py-3"
-            >
-              Fly through the vectors
-            </Link>
-          </div>
-        </div>
-      </LetterPortal>
-
-      <footer className="border-line border-t">
-        <div className="text-muted mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-6 py-10 text-sm md:px-10">
-          <p>
-            Built by <span className="text-paper">Rakesh Nayak</span> · FastAPI, LangGraph,
-            pgvector, Next.js, three.js
-          </p>
-          <div className="flex gap-5">
-            <a href={GITHUB} className="hover:text-paper">
-              GitHub
+          <p className="flex flex-wrap gap-x-7 gap-y-2">
+            <a href={GITHUB} className={LINK}>
+              Source code
             </a>
-            <Link href="/app" className="hover:text-paper">
-              Workspace
+            <a href={`${GITHUB}/blob/main/docs/DESIGN_DECISIONS.md`} className={LINK}>
+              Design decisions
+            </a>
+            <Link href="/app/traces" className={LINK}>
+              Traces
             </Link>
-          </div>
+          </p>
         </div>
       </footer>
-    </div>
+    </>
   );
 }

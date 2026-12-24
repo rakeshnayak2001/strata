@@ -16,7 +16,7 @@ export function CopyButtonClient({ text, label }: { text: string; label: string 
           // clipboard blocked: leave the text selectable
         }
       }}
-      className="border-line text-muted hover:text-paper rounded-full border px-3 py-1 font-mono text-[11px]"
+      className="bg-ground hover:bg-ink rounded-md border border-current px-3 py-1 text-sm font-semibold transition-colors hover:text-white"
     >
       {copied ? "Copied" : label}
     </button>

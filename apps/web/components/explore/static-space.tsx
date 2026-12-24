@@ -1,6 +1,6 @@
 "use client";
 
-import { docColor } from "@/lib/format";
+import { layerOf } from "@/lib/layers";
 import type { ProjectedQuery, Projection } from "@/lib/types";
 
 /** The first two axes as SVG, for reduced motion and browsers without WebGL. */
@@ -39,16 +39,18 @@ export function StaticSpace({
                   y1={-query.point.y}
                   x2={p.x}
                   y2={-p.y}
-                  stroke="#e0a85a"
+                  stroke="#16211f"
                   strokeWidth={0.004}
                 />
               )}
-              {lit && <circle cx={p.x} cy={-p.y} r={0.11} fill="#e0a85a" opacity={0.3} />}
+              {lit && <circle cx={p.x} cy={-p.y} r={0.11} fill="#ffe83d" opacity={0.7} />}
               <circle
                 cx={p.x}
                 cy={-p.y}
-                r={lit ? 0.045 : hit || selected === p.chunk_id ? 0.026 : 0.012}
-                fill={lit ? "#fff3dd" : hit ? "#e0a85a" : docColor(p.doc)}
+                r={lit ? 0.045 : hit || selected === p.chunk_id ? 0.032 : 0.017}
+                stroke="#16211f"
+                strokeWidth={0.004}
+                fill={lit || selected === p.chunk_id ? "#ffe83d" : layerOf(p.doc).color}
                 role="button"
                 aria-label={p.heading ?? "Chunk " + p.ordinal}
                 tabIndex={0}
@@ -62,7 +64,7 @@ export function StaticSpace({
             </g>
           );
         })}
-      {query?.point && <circle cx={query.point.x} cy={-query.point.y} r={0.035} fill="white" />}
+      {query?.point && <circle cx={query.point.x} cy={-query.point.y} r={0.035} fill="#16211f" />}
     </svg>
   );
 }

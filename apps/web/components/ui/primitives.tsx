@@ -1,8 +1,14 @@
-/** Small styled building blocks shared by the app pages. */
+/** Small building blocks shared by the app screens. */
 
-import type { ButtonHTMLAttributes, ReactNode } from "react";
+import type {
+  ButtonHTMLAttributes,
+  InputHTMLAttributes,
+  ReactNode,
+  SelectHTMLAttributes,
+} from "react";
 
 import { CopyButtonClient } from "@/components/ui/copy-button";
+import { Icon } from "@/components/ui/icons";
 import { cx } from "@/lib/format";
 
 export function Button({
@@ -15,12 +21,13 @@ export function Button({
   return (
     <button
       className={cx(
-        "inline-flex items-center justify-center gap-2 rounded-full px-4 py-2 text-sm transition-colors",
-        "focus-visible:outline-amber focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-40",
-        variant === "primary" && "bg-amber text-ink hover:bg-amber-deep font-medium",
-        variant === "default" && "border-line hover:border-muted text-paper border",
-        variant === "ghost" && "text-muted hover:text-paper",
-        variant === "danger" && "border border-red-900/60 text-red-300 hover:bg-red-950/40",
+        "inline-flex min-h-10 items-center justify-center gap-2 rounded-md px-4 text-[15px] font-semibold transition-colors",
+        "disabled:cursor-not-allowed disabled:opacity-45",
+        variant === "primary" && "bg-ink enabled:hover:bg-pass text-white",
+        variant === "default" && "border-ink/35 enabled:hover:border-ink bg-ground border",
+        variant === "ghost" && "enabled:hover:bg-tint",
+        variant === "danger" &&
+          "text-fail border-fail/40 enabled:hover:bg-fail border enabled:hover:text-white",
         className,
       )}
       {...props}
@@ -28,59 +35,62 @@ export function Button({
   );
 }
 
-export function Card({ className, children }: { className?: string; children: ReactNode }) {
+const FIELD =
+  "border-ink/35 hover:border-ink bg-ground placeholder:text-soft min-h-10 rounded-md border px-3 text-[15px] transition-colors";
+
+export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
+  return <input className={cx(FIELD, "min-w-0", className)} {...props} />;
+}
+
+export function Select({ className, children, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
   return (
-    <div className={cx("border-line bg-ink-soft/60 rounded-2xl border", className)}>{children}</div>
+    <span className={cx("relative inline-flex", className)}>
+      <select className={cx(FIELD, "w-full appearance-none truncate pr-9")} {...props}>
+        {children}
+      </select>
+      <Icon name="down" className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2" />
+    </span>
   );
 }
 
-export function Eyebrow({ children, className }: { children: ReactNode; className?: string }) {
-  return (
-    <p className={cx("text-muted font-mono text-[11px] tracking-[0.25em] uppercase", className)}>
-      {children}
-    </p>
-  );
+/** A work area. Areas are told apart by ground, not by boxes inside boxes. */
+export function Panel({ className, children }: { className?: string; children: ReactNode }) {
+  return <section className={cx("bg-tint rounded-lg p-5", className)}>{children}</section>;
 }
 
-export function PageTitle({
-  eyebrow,
-  title,
-  children,
-}: {
-  eyebrow: string;
-  title: ReactNode;
-  children?: ReactNode;
-}) {
+export function PageTitle({ title, children }: { title: ReactNode; children?: ReactNode }) {
   return (
-    <header className="mb-8 flex flex-col gap-3">
-      <Eyebrow>{eyebrow}</Eyebrow>
-      <h1 className="font-serif text-4xl leading-none md:text-5xl">{title}</h1>
-      {children && <div className="text-muted max-w-2xl">{children}</div>}
+    <header className="mb-8 flex flex-col gap-2">
+      <h1 className="text-[2rem] leading-tight">{title}</h1>
+      {children && <div className="text-soft max-w-[58ch]">{children}</div>}
     </header>
   );
 }
 
-export function Badge({
+const TONES = {
+  neutral: "text-soft",
+  good: "text-pass",
+  warn: "text-warn",
+  bad: "text-fail",
+} as const;
+
+/** A state in words, with an icon where it is a verdict. */
+export function Status({
   tone = "neutral",
   children,
   title,
 }: {
-  tone?: "neutral" | "good" | "warn" | "bad" | "accent";
+  tone?: keyof typeof TONES;
   children: ReactNode;
   title?: string;
 }) {
   return (
     <span
       title={title}
-      className={cx(
-        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[11px]",
-        tone === "neutral" && "border-line text-muted",
-        tone === "good" && "border-emerald-800/70 bg-emerald-950/40 text-emerald-300",
-        tone === "warn" && "border-amber-deep/50 bg-amber/10 text-amber",
-        tone === "bad" && "border-red-900/70 bg-red-950/40 text-red-300",
-        tone === "accent" && "border-amber/40 text-amber",
-      )}
+      className={cx("inline-flex items-center gap-1 text-sm font-semibold", TONES[tone])}
     >
+      {tone === "good" && <Icon name="check" />}
+      {tone === "bad" && <Icon name="cross" />}
       {children}
     </span>
   );
@@ -89,9 +99,10 @@ export function Badge({
 export function Spinner({ className }: { className?: string }) {
   return (
     <span
-      aria-hidden
+      role="progressbar"
+      aria-label="Loading"
       className={cx(
-        "border-line border-t-amber inline-block size-4 animate-spin rounded-full border-2",
+        "border-line border-t-ink inline-block size-4 animate-spin rounded-full border-2",
         className,
       )}
     />
@@ -100,9 +111,9 @@ export function Spinner({ className }: { className?: string }) {
 
 export function Empty({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <div className="border-line text-muted rounded-2xl border border-dashed px-6 py-12 text-center">
-      <p className="text-paper font-serif text-2xl">{title}</p>
-      {children && <div className="mx-auto mt-2 max-w-md text-sm">{children}</div>}
+    <div className="flex flex-col gap-1 py-6">
+      <p className="font-sign text-xl font-bold">{title}</p>
+      {children && <div className="text-soft max-w-[60ch]">{children}</div>}
     </div>
   );
 }
@@ -111,30 +122,32 @@ export function ErrorNote({ error }: { error: unknown }) {
   if (!error) return null;
   const message = error instanceof Error ? error.message : String(error);
   return (
-    <p
-      role="alert"
-      className="rounded-xl border border-red-900/60 bg-red-950/30 px-4 py-3 text-sm text-red-200"
-    >
+    <p role="alert" className="text-fail bg-fail/8 rounded-md px-4 py-3 text-[15px]">
       {message}
     </p>
   );
 }
 
-export function Stat({
-  label,
-  value,
-  hint,
+/** Label and value pairs in a row, for facts about one thing. */
+export function Facts({
+  items,
+  className,
 }: {
-  label: string;
-  value: ReactNode;
-  hint?: ReactNode;
+  items: { label: string; value: ReactNode; note?: ReactNode }[];
+  className?: string;
 }) {
   return (
-    <Card className="flex flex-col gap-1 p-5">
-      <Eyebrow>{label}</Eyebrow>
-      <p className="font-serif text-4xl leading-tight">{value}</p>
-      {hint && <p className="text-muted text-xs">{hint}</p>}
-    </Card>
+    <dl className={cx("flex flex-wrap gap-x-10 gap-y-4", className)}>
+      {items.map((i) => (
+        <div key={i.label}>
+          <dt className="text-soft text-sm">{i.label}</dt>
+          <dd className="text-lg font-semibold tabular-nums">
+            {i.value}
+            {i.note && <span className="text-soft ml-2 text-sm font-normal">{i.note}</span>}
+          </dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
