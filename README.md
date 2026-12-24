@@ -6,7 +6,7 @@
 
 **[Live demo](https://strata-api-beta.vercel.app/app/chat)** · [MCP setup](docs/MCP.md) · [Deploy](docs/DEPLOY.md) · [Design decisions](docs/DESIGN_DECISIONS.md) · [Interview notes](docs/INTERVIEW_NOTES.md)
 
-The live demo needs no sign-in and accepts voice. It runs without a language model, so its answers are sentences quoted from the documents. Everything else is the real thing: retrieval, reranking, the source check and speech.
+The live demo needs no sign-in and accepts voice. It runs without a language model, so its answers are sentences quoted from the documents, and the source check compares words instead of asking a model. Retrieval, reranking and speech use real models.
 
 ## Quick start
 
