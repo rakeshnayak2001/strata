@@ -183,7 +183,7 @@ export function Connect() {
         tools the model can call, with the same retrieval, critic and citations as this app.
       </PageTitle>
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
         <div className="flex flex-col gap-6">
           {key && (
             <Card className="border-amber/50 p-5">

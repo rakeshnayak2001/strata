@@ -354,7 +354,7 @@ export function Workspace() {
       ) : !current ? (
         <Empty title="No collections">Create one to get started.</Empty>
       ) : (
-        <div className="grid gap-8 lg:grid-cols-[1.4fr_1fr]">
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-[1.4fr_1fr]">
           <section className="flex flex-col gap-4">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <h2 className="font-serif text-3xl">{current.name}</h2>
