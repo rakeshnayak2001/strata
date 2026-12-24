@@ -80,7 +80,7 @@ By level: well above the noise floor for 250 ms. Echo cancellation removes the a
 
 ### 20. Where does the delay come from, and what would you do about it?
 
-Mostly the agent: several model calls in a row. Speech adds the end of transcription, the spoken version and the first sentence of synthesis, each a span in the trace. Next steps are a faster model for the router and critic, a streaming speech-to-text provider, and starting retrieval on the interim transcript, to be thrown away if the final one differs. Speaking before the critic has finished is the fastest option and the one I ruled out.
+Mostly the agent. With a language model that is several calls in a row. Without one, on the live demo, it is reranking on a single CPU: 4.4 s to the first audio at the median, of which transcription is 1.0 s. Speech adds the end of transcription, the spoken version and the first sentence of synthesis, each a span in the trace. Next steps are a faster model for the router and critic, a streaming speech-to-text provider, and starting retrieval on the interim transcript, to be thrown away if the final one differs. Speaking before the critic has finished is the fastest option and the one I ruled out.
 
 ### 21. How did you evaluate it?
 

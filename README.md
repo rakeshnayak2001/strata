@@ -4,7 +4,9 @@
 
 ![Strata’s interactive document stack scattering under the pointer](docs/images/hero.gif)
 
-[Local demo](http://localhost:3000/app/chat) · [MCP setup](docs/MCP.md) · [Deploy](docs/DEPLOY.md) · [Design decisions](docs/DESIGN_DECISIONS.md) · [Interview notes](docs/INTERVIEW_NOTES.md)
+**[Live demo](https://strata-api-beta.vercel.app/app/chat)** · [MCP setup](docs/MCP.md) · [Deploy](docs/DEPLOY.md) · [Design decisions](docs/DESIGN_DECISIONS.md) · [Interview notes](docs/INTERVIEW_NOTES.md)
+
+The live demo needs no sign-in and accepts voice. It runs without a language model, so its answers are sentences quoted from the documents. Everything else is the real thing: retrieval, reranking, the source check and speech.
 
 ## Quick start
 
@@ -99,13 +101,13 @@ Deepgram (streaming) and Vercel AI Gateway are the hosted options. [Why it works
 | Spoken | 5.1% | 89.4% | 93.6% | 97.9% | 0.957 |
 | Spoken, with noise at 10 dB SNR | 10.4% | 83.3% | 83.0% | 93.6% | 0.879 |
 
-| After the speaker stops | Median | 95th percentile |
+| After the speaker stops | Local, 2 vCPUs | Live demo, 1 vCPU |
 | --- | --- | --- |
-| Final transcript | 0.5 s | 0.7 s |
-| **First audio** | **2.4 s** | **4.0 s** |
+| Final transcript, median (95th percentile) | 0.5 s (0.7 s) | 1.0 s (1.7 s) |
+| **First audio, median (95th percentile)** | **2.4 s (4.0 s)** | **4.4 s (7.1 s)** |
 
 - **Clean speech finds the same passages as typing,** because the misheard words are mostly small ones. Noise costs about ten points of hit@1.
-- **The waiting time has no language model in it.** Speech, retrieval and reranking ran locally and the answers were quoted sentences. A real model adds its own time.
+- **The waiting time has no language model in it.** In both columns the answers were quoted sentences. A real model adds its own time.
 
 [Full report, with every misheard question](evals/reports/voice.md).
 
@@ -189,5 +191,5 @@ Python 3.11, FastAPI, Pydantic, SQLAlchemy, Alembic, PostgreSQL, pgvector, LangG
 | 7 | Cache, traces and limits | Implemented, live Langfuse delivery unverified |
 | 8 | Workspace and dashboards | Implemented |
 | 9 | Landing page and explorer | Implemented |
-| 10 | Demo, deployment guide and documentation | Local demo verified, public URL pending |
-| 11 | Voice | Measured with synthetic voices, human recordings and a live LLM pending |
+| 10 | Demo, deployment guide and documentation | [Live](https://strata-api-beta.vercel.app/app/chat), without a language model |
+| 11 | Voice | Live and measured with synthetic voices, human recordings and a language model pending |
