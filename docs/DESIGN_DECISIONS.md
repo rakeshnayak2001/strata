@@ -387,6 +387,8 @@ The clock starts when the user stops talking. Traces show each part as a span in
 | `voice:spoken_version` | Decide what may be said | Free for short, fully supported answers. Otherwise two small model calls |
 | `voice:first_audio` | Synthesise the first sentence | One sentence at a time, so playback starts before the second exists |
 
+Over 50 spoken questions without a language model, the first audio came after a median of 2.4 s on 2 vCPUs and 4.4 s on the live demo's single vCPU. The transcript took 0.5 s and 1.0 s of that. Nearly all the rest is the cross-encoder scoring passages on a CPU. A language model adds its own time on top.
+
 The wait is filled with what is really happening ("Searching the documents", "Checking sources"), taken from the agent's own events. A filler such as "Great question" would hide the delay and say nothing true.
 
 Speaking each sentence as it is generated would save the critic's time, and it's the obvious optimisation. It would also mean speaking before checking, so it's the one this design rules out.
@@ -405,6 +407,14 @@ Speaking each sentence as it is generated would save the critic's time, and it's
 `local` is tested with real models. `deepgram` is tested against a stand-in that speaks its protocol, not against the live service. Piper is GPL-3.0 and is an optional dependency for that reason.
 
 The browser's built-in speech recognition is free too, but Chrome sends the audio to Google, Firefox doesn't have it, and its quality can't be measured from here.
+
+Three things were measured on the 50-clip set before settling on the local setup:
+
+- **Speaking by clause.** Piper returns a whole sentence at once, and legal sentences are long. Splitting them at clauses brought the first audio of a sentence from about 0.8 s to 0.14 s.
+- **No decoding retries.** Whisper repeats a doubtful decode at higher temperatures, which caused pauses of 4 to 13 seconds. One pass is enough, since low confidence already asks the user to repeat.
+- **No vocabulary hint.** Giving Whisper the article titles was meant to help with legal terms. Word error rate got worse, 5.7% against 5.1%, so it isn't used.
+
+`small.en` hears better, 3.5% word error rate against 5.1% and 6.8% against 10.4% with noise, but takes about three times as long to decode. Set `STT_MODEL=small.en` where the CPU can afford it.
 
 ### Privacy and abuse
 
@@ -425,4 +435,6 @@ A demo that depends on someone's API credit stops working when the credit does. 
 
 Quantising costs a little in vector search, and the reranker makes up for it on this golden set ([report](../evals/reports/benchmark-onnx.md)). The vectors differ, so the model has its own name and a collection indexed with one can't be searched with the other.
 
-What the demo lacks is a language model. Its answers are sentences quoted from the retrieved passages, and the interface says so instead of letting them pass for written answers.
+What the demo lacks is a language model. Its answers are sentences quoted from the retrieved passages, and the interface says so instead of letting them pass for written answers. Follow-ups are resolved by a rule that covers "what about X?" and nothing cleverer. On the 50 golden questions this mode cites the expected article, or rightly declines, 42 times.
+
+The web app is exported to plain files and served from the API's address, so there is one deployment and no cross-origin setup. One trap: Vercel's CDN answers any path without an HTTP route with the 404 page if there is one, and that includes a WebSocket handshake. Voice worked in every test and failed on the live site until the fallback page was removed.

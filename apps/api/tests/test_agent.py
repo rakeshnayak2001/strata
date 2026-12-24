@@ -279,3 +279,24 @@ async def test_stream_retries_only_before_first_token() -> None:
         async for p in after.stream([]):
             got.append(p)
     assert got == ["t0", "t1"] and after.attempts == 1
+
+
+def test_offline_brain_resolves_what_about_from_the_conversation() -> None:
+    def standalone(question: str, history: str) -> str:
+        user = f"CONVERSATION SO FAR:\n{history}\n\nQUESTION:\n{question}"
+        messages = [Message("system", "TASK: route"), Message("user", user)]
+        decision = offline_brain(messages, RouteDecision)
+        assert isinstance(decision, RouteDecision)
+        return decision.standalone_question
+
+    history = " | Q: At what age do Supreme Court judges retire?"
+    wanted = "At what age do High Court judges retire?"
+    assert standalone("What about for High Court judges?", history) == wanted
+    assert standalone("How about High Court judges?", history + " | Q: What about it?") == wanted
+    assert standalone(
+        "What about the Vice-President?", " | Q: How long is the President's term?"
+    ) == ("How long is the Vice-President's term?")
+    assert standalone("What about pensions?", history) == (
+        "At what age do Supreme Court judges retire, pensions?"
+    )
+    assert standalone("Who elects the President?", history) == "Who elects the President?"
