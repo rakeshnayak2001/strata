@@ -527,7 +527,7 @@ export function Chat() {
   const [selected, setSelected] = useState<string | null>(null);
   const [hovered, setHovered] = useState<{ turn: string; n: number } | null>(null);
   const abort = useRef<AbortController | null>(null);
-  const bottom = useRef<HTMLDivElement>(null);
+  const newest = useRef<HTMLElement>(null);
   const busy = turns.some((t) => !t.done);
 
   const change = (id: string, fn: (turn: Turn) => Turn) =>
@@ -576,9 +576,12 @@ export function Chat() {
     setConversationId(null);
   }
 
+  // Bring a follow-up to the top when it is asked, and again when its answer has
+  // made the page long enough to get there. The first question is already in view.
+  const answered = Boolean(turns.at(-1)?.answer);
   useEffect(() => {
-    bottom.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [turns.length]);
+    if (turns.length > 1) newest.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [turns.length, answered]);
 
   async function send(text: string) {
     if (!current || !text.trim() || busy) return;
@@ -682,11 +685,12 @@ export function Chat() {
             {turns.map((t) => (
               <motion.article
                 key={t.id}
+                ref={t === turns.at(-1) ? newest : undefined}
                 initial={{ opacity: 0, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
                 onClick={() => setSelected(t.id)}
                 className={cx(
-                  "flex flex-col gap-3 rounded-2xl p-1 transition-opacity",
+                  "flex scroll-mt-6 flex-col gap-3 rounded-2xl p-1 transition-opacity",
                   active?.id !== t.id && "opacity-70 hover:opacity-100",
                 )}
               >
@@ -747,10 +751,9 @@ export function Chat() {
               </motion.article>
             ))}
           </AnimatePresence>
-          <div ref={bottom} />
         </div>
 
-        <div className="bg-ink/90 sticky bottom-4 mt-8 flex flex-col gap-1 rounded-3xl p-1 backdrop-blur">
+        <div className="bg-ink/90 sticky bottom-0 mt-8 flex flex-col gap-1 rounded-t-3xl p-1 pb-4 backdrop-blur">
           <VoiceStatus voice={voice} step={currentStep(talking)} />
           <form
             onSubmit={(e) => {
