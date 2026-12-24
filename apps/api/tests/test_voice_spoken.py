@@ -18,7 +18,7 @@ from strata.agent.schemas import (
 )
 from strata.providers.types import ProviderError
 from strata.retrieval.types import RetrievedChunk
-from strata.voice.spoken import NOT_IN_DOCUMENTS, NOTHING_TO_READ, build_spoken
+from strata.voice.spoken import MORE_ON_SCREEN, NOT_IN_DOCUMENTS, NOTHING_TO_READ, build_spoken
 from strata.voice.text import attribute, cited_sentences, normalise_transcript, speakable
 
 
@@ -156,6 +156,28 @@ async def test_a_source_is_named_once_while_it_stays_the_same() -> None:
     answer = make_answer("Life is protected [1]. Liberty is protected [1]. Equality too [2].")
     spoken = await build_spoken(scripted(), "q", answer, CONTEXT)
     assert [s.text.startswith("According to") for s in spoken.sentences] == [True, False, True]
+
+
+async def test_a_very_long_clause_is_cut_where_its_conditions_start() -> None:
+    opening = "No person shall be deprived of his life or personal liberty"
+    clause = f"{opening}: Provided that " + "the State may make a law; " * 12 + "always [1]."
+
+    def spoken_with(*verdicts: bool) -> Any:
+        llm = scripted(
+            spoken_draft=lambda _u: draft(("Article 99 says so.", [1])),  # fails the check
+            spoken_check=lambda _u: SpokenCheck(supported=list(verdicts)),
+        )
+        return build_spoken(llm, "q", make_answer(clause), CONTEXT)
+
+    spoken = await spoken_with(True)
+    assert [s.text for s in spoken.sentences] == [
+        f"According to Article 21, {opening[0].lower()}{opening[1:]}.",
+        MORE_ON_SCREEN,
+    ]
+    # The opening is a new sentence. If it fails the check, only the whole one is safe.
+    spoken = await spoken_with(False)
+    assert "Provided that" in spoken.sentences[0].text
+    assert len(spoken.sentences) == 1
 
 
 def test_clause_numbers_are_not_read_out() -> None:
