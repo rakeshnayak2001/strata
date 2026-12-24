@@ -207,6 +207,25 @@ def test_cited_numbers_ignores_out_of_range_and_duplicates() -> None:
     assert cited_numbers("A [2] B [1][2] C [9] D [0]", 3) == [2, 1]
 
 
+def test_offline_answers_quote_the_top_passage_or_none() -> None:
+    context = (
+        "[1] Article 21\n[Note on life.] No person shall be deprived of his life or liberty.\n\n"
+        "[2] Article 20\n(2) No person shall be punished for the same offence twice.\n\n"
+        "[3] Article 14\nThe State shall not deny equality before the law."
+    )
+
+    def answer(question: str) -> str:
+        user = f"QUESTION:\n{question}\n\nCONTEXT:\n{context}"
+        messages = [Message("system", "TASK: answer"), Message("user", user)]
+        return str(offline_brain(messages, None))
+
+    assert answer("Can a person be deprived of life or liberty?") == (
+        "No person shall be deprived of his life or liberty [1]."
+    )
+    assert answer("How do equality and liberty differ?").count("[") == 2
+    assert "don't know" in answer("Is a person in Odisha punished twice?")  # never mentioned
+
+
 def test_offline_brain_routes_and_plans() -> None:
     route = offline_brain(
         [Message("system", "TASK: route"), Message("user", "QUESTION:\nhi")], None

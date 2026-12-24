@@ -6,6 +6,7 @@ const staticExport = process.env.STATIC_EXPORT === "1";
 
 const nextConfig: NextConfig = {
   output: staticExport ? "export" : undefined,
+  trailingSlash: staticExport, // each page becomes a folder with an index.html
   cacheComponents: !staticExport,
   partialPrefetching: !staticExport,
   turbopack: {

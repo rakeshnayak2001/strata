@@ -158,6 +158,11 @@ async def test_a_source_is_named_once_while_it_stays_the_same() -> None:
     assert [s.text.startswith("According to") for s in spoken.sentences] == [True, False, True]
 
 
+def test_clause_numbers_are_not_read_out() -> None:
+    assert speakable("(2) No person shall be punished [1].") == "No person shall be punished."
+    assert speakable("Clause (2) applies.") == "Clause (2) applies."
+
+
 def test_markers_urls_and_markdown_are_not_read_aloud() -> None:
     text = "**Article 21** protects life [1][2], see [the text](https://x.org/a_b) or www.x.in/y."
     said = speakable(text)
