@@ -37,10 +37,10 @@ export function SourceSpace({
     queryFn: () => api.projection(collectionId),
     staleTime: 60_000,
   });
-  if (error) return <p className="text-muted p-5 text-xs">The vector space couldn&rsquo;t load.</p>;
+  if (error) return <p className="text-soft text-[15px]">The vector space couldn&rsquo;t load.</p>;
   const shared = { selected: null, query: null, onSelect: ignore, spotlight };
   return (
-    <div className="relative h-56 overflow-hidden rounded-2xl">
+    <div className="bg-tint border-ink/35 relative h-60 shrink-0 overflow-hidden rounded-lg border">
       {!data ? (
         loading()
       ) : animated ? (
@@ -54,7 +54,7 @@ export function SourceSpace({
         <StaticSpace {...shared} projection={data} />
       )}
       {label && (
-        <p className="bg-ink/80 border-amber/40 text-amber pointer-events-none absolute bottom-3 left-3 rounded-full border px-3 py-1 text-xs">
+        <p className="bg-evidence text-ink pointer-events-none absolute bottom-3 left-3 rounded-sm px-2 py-0.5 text-sm font-semibold">
           {label}
         </p>
       )}

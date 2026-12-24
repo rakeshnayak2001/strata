@@ -28,5 +28,5 @@ test("talking over the answer interrupts it, and the new question ends by itself
   const questions = page.locator("article");
   await expect(page.getByText("Interrupted.").first()).toBeVisible({ timeout: 15_000 });
   await expect(questions).toHaveCount(2);
-  await expect(questions.last()).toContainText(/grounded/, { timeout: 15_000 });
+  await expect(questions.last()).toContainText(/supported by its sources/, { timeout: 15_000 });
 });

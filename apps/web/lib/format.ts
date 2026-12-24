@@ -30,30 +30,6 @@ export function ago(iso: string): string {
   return new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short" });
 }
 
-/** A fixed, colour-blind-friendly-ish categorical palette for documents. */
-export const DOC_COLORS = [
-  "#e0a85a",
-  "#6fb3b8",
-  "#c9776b",
-  "#9aa86b",
-  "#b48ccf",
-  "#d8c27a",
-  "#6f8fc9",
-  "#d08fb0",
-  "#7fbf95",
-  "#c99a6b",
-  "#8fa3b8",
-  "#e3896b",
-  "#a3c4d9",
-  "#bfae8f",
-  "#9ec27a",
-  "#cf8a8a",
-];
-
-export function docColor(index: number): string {
-  return DOC_COLORS[index % DOC_COLORS.length];
-}
-
 export function cx(...parts: (string | false | null | undefined)[]): string {
   return parts.filter(Boolean).join(" ");
 }

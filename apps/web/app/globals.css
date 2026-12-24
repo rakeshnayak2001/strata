@@ -1,30 +1,99 @@
 @import "tailwindcss";
 
-/* Design tokens: off-black ground, paper-white text, one warm accent. */
+/*
+ * A geological map sheet: white ground, one dark green-black ink, and the colours
+ * of the rock layers (lib/layers.ts). Colour outside the layers has one meaning:
+ * yellow marks evidence.
+ */
 @theme {
-  --color-ink: #0b0a09;
-  --color-ink-soft: #151311;
-  --color-line: #2a2622;
-  --color-paper: #ede8df;
-  --color-muted: #8f877c;
-  --color-amber: #e0a85a;
-  --color-amber-deep: #b97f34;
+  --color-ground: #ffffff;
+  --color-tint: #eef3f0;
+  --color-line: #c3cfca;
+  --color-ink: #16211f;
+  --color-soft: #4d5c58;
+  --color-evidence: #ffe83d;
+  --color-pass: #00694f;
+  --color-fail: #b3132b;
+  --color-warn: #7a4b00;
 
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --font-serif: var(--font-instrument-serif), ui-serif, Georgia, serif;
-  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
+  --font-sans: var(--font-atkinson), ui-sans-serif, system-ui, sans-serif;
+  --font-sign: var(--font-national-park), var(--font-atkinson), sans-serif;
+  --font-mono: var(--font-atkinson-mono), ui-monospace, monospace;
+
+  --ease-settle: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-::selection {
-  background: var(--color-amber);
-  color: var(--color-ink);
+@layer base {
+  html {
+    background: var(--color-ground);
+    color: var(--color-ink);
+    caret-color: var(--color-ink);
+    accent-color: var(--color-ink);
+    scrollbar-color: var(--color-line) transparent;
+  }
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-sign);
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  button:not(:disabled),
+  select,
+  summary,
+  [role="button"] {
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-ink);
+    outline-offset: 2px;
+  }
+  mark,
+  ::selection {
+    background: var(--color-evidence);
+    color: var(--color-ink);
+  }
 }
 
-.hero-art {
-  mask-image: linear-gradient(to bottom, black 24%, transparent 45%);
+/* A drill comes down from the question and stops at the passage. */
+@keyframes drill {
+  from {
+    transform: scaleY(0);
+  }
 }
-@media (min-width: 900px) and (min-aspect-ratio: 1.18) {
-  .hero-art {
-    mask-image: linear-gradient(to right, transparent 47%, black 61%);
+@keyframes surface {
+  from {
+    opacity: 0;
+    clip-path: inset(0 0 100% 0);
+  }
+}
+@keyframes mark {
+  from {
+    background-size: 0% 100%;
+  }
+}
+.drill {
+  transform-origin: top;
+  animation: drill var(--drill-time, 700ms) var(--ease-settle);
+}
+.surface {
+  animation: surface 420ms var(--drill-time, 0ms) var(--ease-settle) backwards;
+}
+.evidence {
+  background: linear-gradient(var(--color-evidence), var(--color-evidence)) no-repeat;
+  animation: mark 600ms calc(var(--drill-time, 0ms) + 250ms) var(--ease-settle) backwards;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drill,
+  .surface,
+  .evidence {
+    animation: none;
   }
 }

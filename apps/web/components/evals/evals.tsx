@@ -3,75 +3,67 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
-import {
-  Badge,
-  Card,
-  Empty,
-  ErrorNote,
-  Eyebrow,
-  PageTitle,
-  Spinner,
-  Stat,
-} from "@/components/ui/primitives";
+import { Page } from "@/components/app/app-shell";
+import { Empty, ErrorNote, Facts, PageTitle, Spinner, Status } from "@/components/ui/primitives";
 import { api } from "@/lib/api";
 import { ago, cx, ms, num, pct } from "@/lib/format";
+import { layerStyle } from "@/lib/layers";
 import type { Benchmark, EvalRun, RetrievalMode } from "@/lib/types";
 
-const MODE_LABEL: Record<RetrievalMode, string> = {
-  vector: "Vector",
-  bm25: "Keyword (BM25)",
-  hybrid: "Hybrid (RRF)",
-  vector_rerank: "Vector + rerank",
-  hybrid_rerank: "Hybrid + rerank",
+const MODES: { mode: RetrievalMode; label: string; layer: number }[] = [
+  { mode: "bm25", label: "Keyword only", layer: 8 },
+  { mode: "vector", label: "Vector only", layer: 13 },
+  { mode: "hybrid", label: "Hybrid", layer: 1 },
+  { mode: "vector_rerank", label: "Vector + rerank", layer: 3 },
+  { mode: "hybrid_rerank", label: "Hybrid + rerank", layer: 4 },
+];
+const modeLabel = (mode: RetrievalMode) => MODES.find((m) => m.mode === mode)?.label ?? mode;
+
+const SPLITS: Record<string, string> = {
+  recursive: "Split by structure",
+  fixed: "Split at a fixed size",
+  semantic: "Split by meaning",
 };
 
-/** Horizontal bars: one group per chunking strategy, one bar per mode. */
-function MetricBars({
-  bench,
-  metric,
-  label,
-}: {
-  bench: Benchmark;
-  metric: "mrr" | "hit@1" | "hit@k";
-  label: string;
-}) {
-  const chunkings = [...new Set(bench.results.map((r) => r.chunking))];
+/** How often the right article came first, for every way of splitting and searching. */
+function FirstPlace({ bench }: { bench: Benchmark }) {
+  const splits = [...new Set(bench.results.map((r) => r.chunking))].sort(
+    (a, b) => Number(b === "recursive") - Number(a === "recursive"),
+  );
   return (
-    <Card className="p-5">
-      <Eyebrow className="mb-4">{label}</Eyebrow>
-      <div className="flex flex-col gap-5">
-        {chunkings.map((chunking) => (
-          <div key={chunking} className="flex flex-col gap-1.5">
-            <p className="text-muted font-mono text-[11px] uppercase">{chunking} chunking</p>
-            {bench.results
-              .filter((r) => r.chunking === chunking)
-              .map((r) => {
-                const value = r.metrics[metric] ?? 0;
-                return (
-                  <div
-                    key={r.mode}
-                    className="grid grid-cols-[120px_1fr_52px] items-center gap-3 text-xs"
-                  >
-                    <span className="text-muted truncate">{MODE_LABEL[r.mode]}</span>
-                    <div className="bg-line h-2 overflow-hidden rounded-full">
-                      <div
-                        className={cx(
-                          "h-full rounded-full",
-                          r.mode === "hybrid_rerank" ? "bg-amber" : "bg-paper/50",
-                        )}
-                        style={{ width: `${value * 100}%` }}
-                      />
-                    </div>
-                    <span className="text-right font-mono">
-                      {metric === "mrr" ? num(value) : pct(value)}
+    <div className="grid grid-cols-1 gap-x-12 gap-y-10 lg:grid-cols-[1.6fr_1fr]">
+      {splits.map((split, i) => (
+        <figure key={split} className={cx(i === 0 && "lg:row-span-2")}>
+          <figcaption className="mb-3 font-semibold">
+            {SPLITS[split] ?? split}
+            {i === 0 && <span className="text-soft font-normal">, used by the demo</span>}
+          </figcaption>
+          <ul className={cx("flex flex-col", i === 0 ? "gap-3" : "gap-1.5")}>
+            {MODES.map(({ mode, label, layer }) => {
+              const value = bench.results.find((r) => r.chunking === split && r.mode === mode)
+                ?.metrics["hit@1"];
+              if (value == null) return null;
+              return (
+                <li key={mode} className="grid grid-cols-[8.5rem_1fr] items-center gap-3">
+                  <span className="text-[15px]">{label}</span>
+                  <span className="flex items-center gap-2.5">
+                    <span
+                      className={cx("border-ink rounded-sm border", i === 0 ? "h-9" : "h-5")}
+                      style={{ ...layerStyle(layer), width: `${value * 82}%` }}
+                    />
+                    <span
+                      className={cx("font-semibold tabular-nums", i === 0 ? "text-lg" : "text-sm")}
+                    >
+                      {pct(value)}
                     </span>
-                  </div>
-                );
-              })}
-          </div>
-        ))}
-      </div>
-    </Card>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </figure>
+      ))}
+    </div>
   );
 }
 
@@ -85,17 +77,18 @@ function CacheChart({ cache }: { cache: NonNullable<Benchmark["cache"]> }) {
     rows.map((r, i) => `${i ? "L" : "M"}${x(i)},${y(pick(r))}`).join(" ");
   const recommended = cache.recommended_threshold;
   return (
-    <Card className="p-5">
-      <Eyebrow className="mb-2">Semantic cache: choosing the threshold</Eyebrow>
-      <p className="text-muted mb-4 text-xs">
-        {cache.paraphrase_pairs} paraphrase pairs should hit; {cache.near_miss_pairs} near-misses
-        (Supreme Court vs High Court, President vs Vice-President) must not. Near-misses reach a
-        similarity of {num(cache.near_miss_similarity_max)}, paraphrases go as low as{" "}
-        {num(cache.paraphrase_similarity_min)}, so the cache also requires matching key terms.
+    <section className="flex max-w-[760px] flex-col gap-3">
+      <h2 className="text-2xl">When is a cached answer safe to reuse?</h2>
+      <p>
+        {cache.paraphrase_pairs} pairs of questions mean the same and should share an answer.{" "}
+        {cache.near_miss_pairs} only look alike, such as Supreme Court and High Court, and must not.
+        Lookalikes score up to {num(cache.near_miss_similarity_max)} while true pairs go as low as{" "}
+        {num(cache.paraphrase_similarity_min)}, so similarity alone can&rsquo;t tell them apart. The
+        cache also needs the same names and numbers in both.
       </p>
       <svg
         viewBox={`0 0 ${w} ${h}`}
-        className="w-full max-w-2xl"
+        className="w-full"
         role="img"
         aria-label="Paraphrase hit rate and false hits by threshold, with and without the key-term guard"
       >
@@ -109,28 +102,20 @@ function CacheChart({ cache }: { cache: NonNullable<Benchmark["cache"]> }) {
                   y={12}
                   width={28}
                   height={h - 38}
-                  rx={6}
-                  className="fill-amber/10"
+                  rx={3}
+                  className="fill-evidence"
                 />
               )}
-              <text
-                x={x(i)}
-                y={h - 8}
-                textAnchor="middle"
-                className="fill-[#8f877c] font-mono text-[9px]"
-              >
+              <text x={x(i)} y={h - 8} textAnchor="middle" className="fill-soft text-[11px]">
                 {r.threshold.toFixed(2)}
               </text>
               <text
                 x={x(i)}
                 y={10}
                 textAnchor="middle"
-                className={cx(
-                  "font-mono text-[9px]",
-                  falseHits ? "fill-red-300" : "fill-emerald-300",
-                )}
+                className={cx("text-[11px] font-semibold", falseHits ? "fill-fail" : "fill-pass")}
               >
-                {falseHits ? `${falseHits}✗` : "0✗"}
+                {falseHits}
               </text>
             </g>
           );
@@ -138,15 +123,15 @@ function CacheChart({ cache }: { cache: NonNullable<Benchmark["cache"]> }) {
         <path
           d={path((r) => r.hit_rate_on_paraphrases)}
           fill="none"
-          stroke="#8f877c"
+          stroke="#4d5c58"
           strokeDasharray="4 4"
           strokeWidth={1.5}
         />
         <path
           d={path((r) => r.guarded?.hit_rate_on_paraphrases ?? 0)}
           fill="none"
-          stroke="#e0a85a"
-          strokeWidth={2}
+          stroke="#16211f"
+          strokeWidth={2.5}
         />
         {rows.map((r, i) => (
           <circle
@@ -154,28 +139,28 @@ function CacheChart({ cache }: { cache: NonNullable<Benchmark["cache"]> }) {
             cx={x(i)}
             cy={y(r.guarded?.hit_rate_on_paraphrases ?? 0)}
             r={3}
-            fill="#e0a85a"
+            fill="#16211f"
           />
         ))}
       </svg>
-      <div className="text-muted mt-3 flex flex-wrap gap-4 font-mono text-[10px]">
-        <span className="flex items-center gap-1.5">
-          <span className="bg-amber h-0.5 w-4" /> hit rate with key-term guard
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="border-muted w-4 border-t border-dashed" /> embedding only
-        </span>
-        <span>top row: false hits with the guard</span>
-      </div>
+      <ul className="text-soft flex flex-wrap gap-x-6 gap-y-1 text-sm">
+        <li className="flex items-center gap-2">
+          <span className="bg-ink h-0.5 w-6" /> Answers reused, names and numbers matching
+        </li>
+        <li className="flex items-center gap-2">
+          <span className="border-soft w-6 border-t-2 border-dashed" /> Similarity alone
+        </li>
+        <li>Top row: wrong answers reused</li>
+      </ul>
       {recommended != null && (
-        <p className="text-muted mt-3 text-xs">
-          Calibration result <span className="text-amber font-mono">{recommended.toFixed(2)}</span>:
-          best hit rate with zero false hits on this set. Serving default is 0.95.
+        <p className="text-soft text-[15px]">
+          {recommended.toFixed(2)} reuses the most answers with no wrong ones on this set. The live
+          setting is stricter, 0.95.
           {cache.lookup &&
-            ` Lookup with ${cache.lookup.entries.toLocaleString()} cached answers: p50 ${ms(cache.lookup.p50_ms)}, p95 ${ms(cache.lookup.p95_ms)} (embedding included).`}
+            ` Finding a match among ${cache.lookup.entries.toLocaleString()} answers takes ${ms(cache.lookup.p50_ms)}.`}
         </p>
       )}
-    </Card>
+    </section>
   );
 }
 
@@ -186,75 +171,92 @@ function BenchmarkView({ bench }: { bench: Benchmark }) {
   const best = find("recursive", "hybrid_rerank");
   const lift = base?.mrr && best?.mrr ? (best.mrr - base.mrr) / base.mrr : null;
   return (
-    <div className="flex flex-col gap-6">
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat
-          label="hit@1 · hybrid+rerank"
-          value={pct(best?.["hit@1"])}
-          hint={`vector only: ${pct(base?.["hit@1"])}`}
+    <div className="flex flex-col gap-16">
+      <section className="flex flex-col gap-6">
+        <div>
+          <h2 className="text-2xl">How often the right article comes first</h2>
+          <p className="text-soft">
+            {best?.n_answerable ?? "–"} questions with a known answer in the Constitution.
+          </p>
+        </div>
+        <FirstPlace bench={bench} />
+        <Facts
+          items={[
+            { label: `Right article in the top ${best?.k ?? 5}`, value: pct(best?.["hit@k"]) },
+            {
+              label: "Mean reciprocal rank",
+              value: num(best?.mrr),
+              note:
+                lift == null
+                  ? undefined
+                  : `${lift >= 0 ? "+" : ""}${(lift * 100).toFixed(1)}% on vector only`,
+            },
+            {
+              label: "Typical search time",
+              value: ms(best?.latency_p50_ms),
+              note: "reranking on two CPU cores",
+            },
+          ]}
         />
-        <Stat
-          label="MRR lift vs vector"
-          value={lift == null ? "–" : `${lift >= 0 ? "+" : ""}${(lift * 100).toFixed(1)}%`}
-          hint={`${num(base?.mrr)} → ${num(best?.mrr)}`}
-        />
-        <Stat
-          label={`hit@${best?.k ?? 5}`}
-          value={pct(best?.["hit@k"])}
-          hint={`${best?.n_answerable ?? "–"} answerable questions`}
-        />
-        <Stat label="p50 latency" value={ms(best?.latency_p50_ms)} hint="CPU-only cross-encoder" />
-      </div>
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <MetricBars bench={bench} metric="mrr" label="Mean reciprocal rank" />
-        <MetricBars bench={bench} metric="hit@1" label="Right source ranked first (hit@1)" />
-      </div>
-      <Card className="overflow-x-auto p-5">
-        <Eyebrow className="mb-4">All configurations</Eyebrow>
-        <table className="w-full min-w-[640px] text-left text-sm">
-          <thead className="text-muted font-mono text-[11px] uppercase">
-            <tr>
-              {[
-                "Chunking",
-                "Mode",
-                "hit@1",
-                "hit@k",
-                "recall@k",
-                "MRR",
-                "Ctx precision",
-                "p50",
-                "p95",
-              ].map((h) => (
-                <th key={h} className="pb-2 font-normal">
-                  {h}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody className="font-mono text-xs">
-            {bench.results.map((r) => (
-              <tr key={`${r.chunking}-${r.mode}`} className="border-line border-t">
-                <td className="py-2">{r.chunking}</td>
-                <td>{MODE_LABEL[r.mode]}</td>
-                <td>{pct(r.metrics["hit@1"], 1)}</td>
-                <td>{pct(r.metrics["hit@k"], 1)}</td>
-                <td>{pct(r.metrics["recall@k"], 1)}</td>
-                <td>{num(r.metrics.mrr)}</td>
-                <td>{num(r.metrics.context_precision)}</td>
-                <td>{ms(r.metrics.latency_p50_ms)}</td>
-                <td>{ms(r.metrics.latency_p95_ms)}</td>
+      </section>
+      <section>
+        <h2 className="mb-3 text-2xl">All results</h2>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[720px] text-left text-[15px] tabular-nums">
+            <thead className="border-ink border-b-2">
+              <tr>
+                {[
+                  "Split",
+                  "Search",
+                  "First",
+                  `Top ${best?.k ?? 5}`,
+                  "Recall",
+                  "MRR",
+                  "Precision",
+                  "Median",
+                  "95th pct",
+                ].map((h, i) => (
+                  <th key={h} className={cx("py-2 pr-4 font-semibold", i > 1 && "text-right")}>
+                    {h}
+                  </th>
+                ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
-        <p className="text-muted mt-4 text-xs">
-          {bench.dataset} golden set · generated {ago(bench.generated_at)} at{" "}
-          <span className="font-mono">{bench.git_sha?.slice(0, 8) ?? "unknown"}</span> ·{" "}
-          {Object.entries(bench.models)
-            .map(([k, v]) => `${k}: ${v}`)
-            .join(" · ")}
+            </thead>
+            <tbody>
+              {bench.results.map((r) => (
+                <tr
+                  key={`${r.chunking}-${r.mode}`}
+                  className={cx(
+                    "border-line border-b",
+                    r.metrics === best && "bg-evidence/40 font-semibold",
+                  )}
+                >
+                  <td className="py-1.5 pr-4 pl-1">{r.chunking}</td>
+                  <td className="pr-4">{modeLabel(r.mode)}</td>
+                  {[
+                    pct(r.metrics["hit@1"], 1),
+                    pct(r.metrics["hit@k"], 1),
+                    pct(r.metrics["recall@k"], 1),
+                    num(r.metrics.mrr),
+                    num(r.metrics.context_precision),
+                    ms(r.metrics.latency_p50_ms),
+                    ms(r.metrics.latency_p95_ms),
+                  ].map((value, i) => (
+                    <td key={i} className="pr-4 text-right">
+                      {value}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="text-soft mt-3 max-w-[90ch] text-sm">
+          Measured {ago(bench.generated_at)} at commit{" "}
+          <span className="font-mono">{bench.git_sha?.slice(0, 8) ?? "unknown"}</span> with{" "}
+          {Object.values(bench.models).join(", ")}.
         </p>
-      </Card>
+      </section>
       {bench.cache && <CacheChart cache={bench.cache} />}
     </div>
   );
@@ -268,32 +270,32 @@ function RunDetail({ id }: { id: string }) {
   const cases = (run.data?.cases ?? []).filter((c) => !failuresOnly || c.passed === false);
   return (
     <div className="flex flex-col gap-3">
-      <label className="text-muted flex items-center gap-2 text-xs">
+      <label className="flex items-center gap-2 text-[15px]">
         <input
           type="checkbox"
           checked={failuresOnly}
           onChange={(e) => setFailuresOnly(e.target.checked)}
         />
-        Failures only
+        Only failed questions
       </label>
-      {cases.length === 0 && <p className="text-muted text-sm">No failed cases.</p>}
+      {cases.length === 0 && <p className="text-soft">None failed.</p>}
       {cases.map((c) => (
-        <div key={c.case_id} className="border-line rounded-xl border p-3 text-sm">
+        <div key={c.case_id} className="border-line border-t pt-3">
           <div className="flex items-start justify-between gap-3">
             <p>{c.question}</p>
-            <Badge tone={c.passed ? "good" : c.passed === false ? "bad" : "neutral"}>
-              {c.passed ? "pass" : c.passed === false ? "fail" : "n/a"}
-            </Badge>
+            <Status tone={c.passed ? "good" : c.passed === false ? "bad" : "neutral"}>
+              {c.passed ? "Passed" : c.passed === false ? "Failed" : "Not scored"}
+            </Status>
           </div>
-          <p className="text-muted mt-1 font-mono text-[11px]">
-            expected {c.expected_sources.length ? c.expected_sources.join(", ") : "an abstention"} ·
-            retrieved{" "}
+          <p className="text-soft mt-1 text-sm">
+            Expected {c.expected_sources.length ? c.expected_sources.join(", ") : "no answer"},
+            found{" "}
             {c.retrieved
               .slice(0, 3)
               .map((r) => (r.heading ?? r.document).split(".")[0])
               .join(", ") || "nothing"}
           </p>
-          {c.answer && <p className="text-muted mt-2 text-xs">{c.answer}</p>}
+          {c.answer && <p className="mt-1 text-[15px]">{c.answer}</p>}
         </div>
       ))}
     </div>
@@ -303,28 +305,28 @@ function RunDetail({ id }: { id: string }) {
 function Runs({ runs }: { runs: EvalRun[] }) {
   const [open, setOpen] = useState<string | null>(null);
   return (
-    <Card className="overflow-x-auto p-5">
-      <Eyebrow className="mb-4">Run history</Eyebrow>
-      <table className="w-full min-w-[640px] text-left text-sm">
-        <thead className="text-muted font-mono text-[11px] uppercase">
+    <section className="mt-16 overflow-x-auto">
+      <h2 className="mb-3 text-2xl">Earlier runs</h2>
+      <table className="w-full min-w-[640px] text-left text-[15px] tabular-nums">
+        <thead className="border-ink border-b-2">
           <tr>
             {["When", "Config", "Chunking", "Cases", "hit@1", "MRR", "Faithfulness", "Commit"].map(
               (h) => (
-                <th key={h} className="pb-2 font-normal">
+                <th key={h} className="py-2 pr-4 font-semibold">
                   {h}
                 </th>
               ),
             )}
           </tr>
         </thead>
-        <tbody className="font-mono text-xs">
+        <tbody>
           {runs.map((r) => (
             <tr
               key={r.id}
               onClick={() => setOpen(open === r.id ? null : r.id)}
               className={cx(
-                "border-line hover:bg-ink-soft cursor-pointer border-t",
-                open === r.id && "bg-ink-soft",
+                "border-line hover:bg-tint cursor-pointer border-b",
+                open === r.id && "bg-tint",
               )}
             >
               <td className="py-2">{ago(r.started_at)}</td>
@@ -344,7 +346,7 @@ function Runs({ runs }: { runs: EvalRun[] }) {
           <RunDetail id={open} />
         </div>
       )}
-    </Card>
+    </section>
   );
 }
 
@@ -352,48 +354,35 @@ export function Evals() {
   const bench = useQuery({ queryKey: ["benchmark"], queryFn: api.benchmark, retry: false });
   const runs = useQuery({ queryKey: ["eval-runs"], queryFn: api.evalRuns });
   return (
-    <>
-      <PageTitle
-        eyebrow="Evals"
-        title={
-          <>
-            Retrieval <em className="text-amber">quality.</em>
-          </>
-        }
-      >
-        Every retrieval configuration is scored on a hand-checked golden set of questions about the
-        Constitution of India. These are the results of the last{" "}
-        <span className="font-mono">python -m strata.evals benchmark</span> run, unedited.
+    <Page>
+      <PageTitle title="Retrieval quality">
+        Each way of splitting and searching the documents, scored on the same hand-checked questions
+        about the Constitution of India. These are the figures from the last benchmark run,
+        unedited.
       </PageTitle>
       {bench.isLoading ? (
         <Spinner />
       ) : bench.data ? (
-        <>
-          <BenchmarkView bench={bench.data} />
-          {bench.data.replay && (
-            <Card>
-              <Eyebrow>Agent replay</Eyebrow>
-              {Object.entries(bench.data.replay).map(([mode, row]) => (
-                <p key={mode} className="mt-3 text-sm">
-                  {mode} · {row.requests} requests · {pct(row.hit_rate)} hits · p50 {ms(row.p50_ms)}{" "}
-                  · p95 {ms(row.p95_ms)} · ${row.usd_per_query.toFixed(6)}/query
-                </p>
-              ))}
-            </Card>
-          )}
-        </>
+        <BenchmarkView bench={bench.data} />
       ) : (
         <Empty title="No benchmark yet">
-          Run <span className="font-mono">python -m strata.evals benchmark</span> in apps/api.
+          Run <span className="font-mono">python -m strata.evals benchmark</span> in apps/api, then
+          reload this page.
         </Empty>
       )}
-      <div className="mt-10">
-        {runs.error ? (
-          <ErrorNote error={runs.error} />
-        ) : runs.data?.length ? (
-          <Runs runs={runs.data} />
-        ) : null}
-      </div>
-    </>
+      {bench.data?.replay && (
+        <section className="mt-16">
+          <h2 className="mb-3 text-2xl">Whole answers, replayed</h2>
+          {Object.entries(bench.data.replay).map(([mode, row]) => (
+            <p key={mode}>
+              {mode}: {row.requests} requests, {pct(row.hit_rate)} from the cache, {ms(row.p50_ms)}{" "}
+              median, {ms(row.p95_ms)} at the 95th percentile, ${row.usd_per_query.toFixed(6)} each
+            </p>
+          ))}
+        </section>
+      )}
+      <ErrorNote error={runs.error} />
+      {runs.data?.length ? <Runs runs={runs.data} /> : null}
+    </Page>
   );
 }

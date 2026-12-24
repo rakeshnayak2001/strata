@@ -4,8 +4,9 @@
  * The vector-space tunnel: every chunk of the collection as a point in a
  * 3D PCA projection of its embeddings, coloured by document. The camera
  * flies in from outside the cloud; you orbit with drag and fly through with
- * scroll. A query appears as an amber star with lines to what the real
- * retriever returned.
+ * scroll. Points are drawn as flat map symbols: the document's layer colour inside
+ * an ink outline. A query appears in black with lines to what the real retriever
+ * returned.
  */
 
 import { OrbitControls } from "@react-three/drei";
@@ -13,7 +14,7 @@ import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber"
 import { useEffect, useMemo, useRef, useState, type ComponentRef, type RefObject } from "react";
 import * as THREE from "three";
 
-import { docColor } from "@/lib/format";
+import { layerOf } from "@/lib/layers";
 import type { ProjectedQuery, Projection } from "@/lib/types";
 
 const SPREAD = 7; // world units per projected unit
@@ -31,20 +32,28 @@ type Props = {
   spotlight?: string[];
 };
 
-/** Soft round sprite so points read as glowing dots, not squares. */
+const INK = "#16211f";
+const GROUND = "#eef3f0";
+const EVIDENCE = "#ffe83d";
+const docColor = (doc: number) => layerOf(doc).color;
+
+/** A white disc with an ink outline. The document's colour tints the white. */
 function useDotTexture() {
   return useMemo(() => {
     const size = 64;
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = size;
     const ctx = canvas.getContext("2d")!;
-    const gradient = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-    gradient.addColorStop(0, "rgba(255,255,255,1)");
-    gradient.addColorStop(0.35, "rgba(255,255,255,0.8)");
-    gradient.addColorStop(1, "rgba(255,255,255,0)");
-    ctx.fillStyle = gradient;
-    ctx.fillRect(0, 0, size, size);
-    return new THREE.CanvasTexture(canvas);
+    ctx.beginPath();
+    ctx.arc(size / 2, size / 2, size / 2 - 6, 0, Math.PI * 2);
+    ctx.fillStyle = "#ffffff";
+    ctx.fill();
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = INK;
+    ctx.stroke();
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    return texture;
   }, []);
 }
 
@@ -62,8 +71,8 @@ function Cloud({ projection, query, hiddenDocs, selected, onSelect }: Props) {
       positions.set([p.x * SPREAD, p.y * SPREAD, p.z * SPREAD], i * 3);
       const dim = hiddenDocs.has(p.doc) || (hitIds.size > 0 && !hitIds.has(p.chunk_id));
       color.set(docColor(p.doc));
-      if (dim) color.multiplyScalar(hiddenDocs.has(p.doc) ? 0.04 : 0.25);
-      if (p.chunk_id === selected) color.set("#ffffff");
+      if (dim) color.lerp(new THREE.Color(GROUND), hiddenDocs.has(p.doc) ? 1 : 0.72);
+      if (p.chunk_id === selected) color.set(EVIDENCE);
       colors.set([color.r, color.g, color.b], i * 3);
     });
     return { positions, colors };
@@ -91,12 +100,11 @@ function Cloud({ projection, query, hiddenDocs, selected, onSelect }: Props) {
           <bufferAttribute attach="attributes-color" args={[colors, 3]} />
         </bufferGeometry>
         <pointsMaterial
-          size={0.34}
+          size={0.36}
           map={texture}
           vertexColors
           transparent
-          depthWrite={false}
-          blending={THREE.AdditiveBlending}
+          alphaTest={0.08}
           sizeAttenuation
         />
       </points>
@@ -158,11 +166,11 @@ function QueryStar({ projection, query }: { projection: Projection; query: Proje
       })}
       <mesh ref={star} position={[origin.x * SPREAD, origin.y * SPREAD, origin.z * SPREAD]}>
         <icosahedronGeometry args={[0.16, 1]} />
-        <meshBasicMaterial color="#e0a85a" />
+        <meshBasicMaterial color={INK} />
       </mesh>
       {lines && (
         <lineSegments geometry={lines}>
-          <lineBasicMaterial color="#e0a85a" transparent opacity={0.55} />
+          <lineBasicMaterial color={INK} />
         </lineSegments>
       )}
     </>
@@ -182,17 +190,11 @@ function Spotlight({ projection, spotlight = [] }: Props) {
         <group key={p.chunk_id} position={[p.x * SPREAD, p.y * SPREAD, p.z * SPREAD]}>
           <mesh>
             <sphereGeometry args={[0.16, 20, 20]} />
-            <meshBasicMaterial color="#fff3dd" />
+            <meshBasicMaterial color={INK} />
           </mesh>
           <mesh>
             <sphereGeometry args={[0.42, 20, 20]} />
-            <meshBasicMaterial
-              color="#e0a85a"
-              transparent
-              opacity={0.28}
-              depthWrite={false}
-              blending={THREE.AdditiveBlending}
-            />
+            <meshBasicMaterial color={EVIDENCE} transparent opacity={0.6} depthWrite={false} />
           </mesh>
         </group>
       ))}
@@ -249,13 +251,14 @@ export default function VectorSpace(props: Props) {
   );
   return (
     <Canvas
+      flat
       camera={{ position: [0, 3.5, 60], fov: 55, near: 0.1, far: 200 }}
       dpr={[1, 2]}
       gl={{ antialias: true, powerPreference: "high-performance" }}
       raycaster={{ params: { Points: { threshold: 0.12 } } as THREE.Raycaster["params"] }}
     >
-      <color attach="background" args={["#0b0a09"]} />
-      <fog attach="fog" args={["#0b0a09", 8, 34]} />
+      <color attach="background" args={[GROUND]} />
+      <fog attach="fog" args={[GROUND, 12, 42]} />
       <Cloud {...props} />
       {props.query && <QueryStar projection={props.projection} query={props.query} />}
       <Spotlight {...props} />
