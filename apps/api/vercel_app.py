@@ -11,7 +11,8 @@ sys.path.append(str(Path(__file__).parent / "vendor"))
 
 from strata.api.main import app
 
-# Behind every API route. Vercel copies these files to its CDN.
-app.frontend("/", directory="dist", fallback="404.html", check_dir=False)
+# Behind every API route. Vercel copies these files to its CDN. No fallback page:
+# the CDN would also answer the voice WebSocket's handshake with it.
+app.frontend("/", directory="dist", fallback=None, check_dir=False)
 
 __all__ = ["app"]
