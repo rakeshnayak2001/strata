@@ -76,6 +76,10 @@ flowchart LR
 
 A spoken question becomes text and goes to the same agent as a typed one. The answer comes back as two or three sentences.
 
+![On the live demo: a spoken question about the President's term, an interruption with “What about the Vice President?”, and Article 67 lit in the vector space](docs/images/voice.gif)
+
+*Recorded on the live demo with a synthetic voice.*
+
 - **Nothing unverified is spoken.** A sentence is read aloud only if that exact sentence passed the groundedness check. If the documents don't have the answer, it says so. Citation markers and URLs are never read. Sources are named: "According to Article 21, ...".
 - **Interrupt it.** Press the button or just start talking. The audio stops at once, the running request is cancelled, and your follow-up still knows what you had asked.
 - **See the source.** While a sentence plays, its source lights up in the source list and in the vector space.
