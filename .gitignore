@@ -19,7 +19,7 @@ htmlcov/
 apps/api/data/
 apps/api/evals/
 apps/api/models/
-apps/api/public/
+apps/api/dist/
 apps/api/vendor/
 
 # Node / Next.js

@@ -73,3 +73,14 @@ Measured 2026-12-23 19:09 UTC over 50 spoken questions (0 failed, 0 left out as 
 | checked answer on screen | 2317 | 3821 |
 | spoken version ready | 2319 | 3822 |
 | **first audio** | 2446 | 3978 |
+
+## Latency · public demo on Vercel, 1 vCPU, no language model
+
+Measured 2026-12-23 19:56 UTC over 50 spoken questions (0 failed, 0 left out as cached). Milliseconds since the user stopped talking.
+
+| Until | Median | 95th percentile |
+| --- | --- | --- |
+| final transcript | 1042 | 1724 |
+| checked answer on screen | 4237 | 6841 |
+| spoken version ready | 4239 | 6841 |
+| **first audio** | 4433 | 7086 |
