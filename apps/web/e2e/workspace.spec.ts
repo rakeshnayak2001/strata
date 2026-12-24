@@ -41,3 +41,24 @@ test("upload, ask, inspect a trace, connect and revoke", async ({ page }) => {
   await button("Delete collection").click();
   await expect(page.getByText(name, { exact: true })).toHaveCount(0);
 });
+
+test("no page scrolls sideways on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  for (const path of [
+    "",
+    "/app",
+    "/app/chat",
+    "/app/explore",
+    "/app/evals",
+    "/app/traces",
+    "/app/connect",
+  ]) {
+    await page.goto(path || "/");
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    );
+    expect(overflow, path || "/").toBeLessThanOrEqual(0);
+  }
+});
