@@ -47,6 +47,7 @@ NOTHING_TO_READ = (
     "I found an answer, but I can't confirm it well enough to read it aloud. "
     "It's on your screen, with its sources."
 )
+MORE_ON_SCREEN = "There is more to it. The full text is on your screen."
 GREETING = "Hello, I'm Strata. Ask me a question about these documents."
 
 SpokenKind = Literal["verbatim", "rewritten", "fallback", "declined", "greeting"]
@@ -128,6 +129,26 @@ def _fit(sentences: list[tuple[str, list[int]]]) -> list[tuple[str, list[int]]]:
     return kept
 
 
+# Legal clauses carry their conditions after a colon or a semicolon.
+_PART_END = re.compile(r"[:;](?=\s)")
+MIN_OPENING_WORDS = 8
+
+
+async def _opening(
+    llm: LLMProvider, sentence: tuple[str, list[int]], context: dict[int, RetrievedChunk]
+) -> tuple[str, list[int]] | None:
+    """The first part of a sentence too long to listen to, checked in its own right."""
+    text, numbers = speakable(sentence[0]), sentence[1]
+    for end in _PART_END.finditer(text):
+        words = len(text[: end.start()].split())
+        if words > MAX_WORDS:
+            break
+        if words >= MIN_OPENING_WORDS:
+            passing = await _passing(llm, [(text[: end.start()] + ".", numbers)], context)
+            return passing[0] if passing else None
+    return None
+
+
 async def build_spoken(
     llm: LLMProvider,
     question: str,
@@ -168,6 +189,18 @@ async def build_spoken(
     if not chosen:
         return _fixed("declined", NOTHING_TO_READ)
 
+    # A single clause of a statute can run for a minute. Say how it starts, and
+    # that it goes on, since what follows may be an exception.
+    shortened = False
+    if _words(chosen[:1]) > MAX_WORDS:
+        try:
+            opening = await _opening(llm, chosen[0], context)
+        except ProviderError as exc:
+            logger.warning("spoken check failed (%s)", exc)
+            opening = None
+        if opening:
+            shortened, chosen = True, [opening]
+
     sentences = []
     previous: str | None = None
     for text, numbers in chosen:
@@ -182,4 +215,6 @@ async def build_spoken(
             )
         )
         previous = source
+    if shortened:
+        sentences.append(SpokenSentence(text=MORE_ON_SCREEN))
     return SpokenAnswer(kind=kind, sentences=sentences)
