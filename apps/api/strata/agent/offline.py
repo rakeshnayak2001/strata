@@ -33,6 +33,9 @@ _GREETING = re.compile(
     r"^\s*(hi|hello|hey|thanks|thank you|good (morning|evening)|who are you)\b", re.I
 )
 _COMPLEX = re.compile(r"\b(and|compare|versus|vs\.?|difference between|both)\b", re.I)
+_COMPARISON = re.compile(r"\b(compar\w*|versus|vs\.?|differ\w*|both)\b", re.I)
+# A capitalised word or acronym that doesn't open the question.
+_NAME = re.compile(r"(?<=\s)[A-Z][A-Za-z]{2,}")
 _WORD = re.compile(r"[a-z0-9]+")
 _STOP_WORDS = (
     "a an the of to in on for and or is are was were be by with as at from that this it "
@@ -78,18 +81,24 @@ def _plan(question: str) -> Plan:
 def _answer(question: str, context: str) -> str:
     passages = _passages(context)
     wanted = _content_words(question)
-    picked = []
     refs = numbered_references(question)
+    # Passages that never mention a name in the question can't answer it.
+    if any(name.lower().rstrip("s") not in context.lower() for name in _NAME.findall(question)):
+        return ABSTAIN_ANSWER
+    # A second quote helps a comparison. Otherwise it is usually beside the point.
+    limit = 2 if len(refs) > 1 or _COMPARISON.search(question) else 1
+    picked = []
     for number, (header, text) in passages.items():
         if refs and not refs.intersection(numbered_references(header)):
             continue
-        sentences = split_sentences(text) or [text]
+        # Bracketed sentences are the editors' notes on amendments.
+        sentences = [s for s in split_sentences(text) if not s.startswith("[")] or [text]
         best = max(sentences, key=lambda s: len(_content_words(s) & wanted))
         # Relevant if the question matches the passage's text or its heading
         # ("Article 21"), the way a reader would scan the context.
         if _content_words(header + " " + best) & wanted:
             picked.append(f"{best.rstrip().rstrip('.;:')} [{number}].")
-        if len(picked) == 2:
+        if len(picked) == limit:
             break
     return " ".join(picked) if picked else ABSTAIN_ANSWER
 

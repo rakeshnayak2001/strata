@@ -9,6 +9,8 @@ from strata.agent.schemas import Citation
 from strata.ingestion.chunkers import split_sentences
 
 _MARKER = re.compile(r"\s*\[\d+\]")
+# "(2) No person shall…": which clause it is means nothing to a listener.
+_CLAUSE_NUMBER = re.compile(r"^\s*\(\w{1,3}\)\s+")
 _LINK = re.compile(r"\[([^\]]+)\]\(\s*(?:https?://|www\.)[^)]*\)", re.I)
 _URL = re.compile(r"(?:https?://|www\.)\S*[^\s.,;:!?)\]]", re.I)
 _MARKDOWN = re.compile(r"(\*\*|__|`|^#+\s+|^\s*[-*•]\s+)", re.M)
@@ -34,6 +36,7 @@ def normalise_transcript(text: str) -> str:
 
 def speakable(text: str) -> str:
     """Remove everything that shouldn't be read aloud: citation markers, URLs, Markdown."""
+    text = _CLAUSE_NUMBER.sub("", text)
     text = _LINK.sub(r"\1", text)
     text = _MARKER.sub("", text)
     text = _URL.sub("", text)
