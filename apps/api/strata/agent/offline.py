@@ -65,6 +65,31 @@ def _passages(context: str) -> dict[int, tuple[str, str]]:
     return passages
 
 
+_FOLLOW_UP = re.compile(r"^\s*(?:and\s+)?(?:what|how)\s+about\s+(?:for\s+)?(.+?)[\s?.]*$", re.I)
+_NAME_PHRASE = re.compile(r"[A-Z][\w-]*(?: [A-Z][\w-]*)*")
+
+
+def _standalone(question: str, history: str) -> str:
+    """ "What about High Court judges?" after "At what age do Supreme Court judges
+    retire?" asks the same of another court, so swap the name that differs.
+    Rules can't resolve other references; those questions stay as they are."""
+    follow_up = _FOLLOW_UP.match(question)
+    earlier = [q.strip() for q in re.findall(r"\| Q: ([^|]+)", history)]
+    earlier = [q for q in earlier if not _FOLLOW_UP.match(q)]
+    if not follow_up or not earlier:
+        return question
+    topic = follow_up.group(1)
+    previous: str = earlier[-1]
+    new = _NAME_PHRASE.search(topic)
+    # The question's opening word is capitalised without being a name.
+    old_names = _NAME_PHRASE.findall(previous, len(previous.split(" ", 1)[0]))
+    if new and old_names:
+        kind = new.group().split()[-1]  # another "... Court", if there is one
+        old = next((n for n in old_names if n.split()[-1] == kind), old_names[0])
+        return previous.replace(old, new.group())
+    return f"{previous.rstrip('?. ')}, {topic}?"
+
+
 def _route(question: str) -> RouteDecision:
     if _GREETING.match(question):
         return RouteDecision(route="small_talk", standalone_question=question)
@@ -93,7 +118,10 @@ def _answer(question: str, context: str) -> str:
             continue
         # Bracketed sentences are the editors' notes on amendments.
         sentences = [s for s in split_sentences(text) if not s.startswith("[")] or [text]
-        best = max(sentences, key=lambda s: len(_content_words(s) & wanted))
+        # What the heading already says ("Supreme Court") doesn't tell sentences apart.
+        specific = wanted - _content_words(header)
+        words = {s: _content_words(s) for s in sentences}
+        best = max(sentences, key=lambda s: (len(words[s] & specific), len(words[s] & wanted)))
         # Relevant if the question matches the passage's text or its heading
         # ("Article 21"), the way a reader would scan the context.
         if _content_words(header + " " + best) & wanted:
@@ -147,7 +175,7 @@ def offline_brain(messages: list[Message], schema: type[BaseModel] | None) -> st
     question = _section(user, "QUESTION") or user
 
     if task == "route":
-        return _route(question)
+        return _route(_standalone(question, _section(user, "CONVERSATION SO FAR")))
     if task == "plan":
         return _plan(question)
     if task == "answer":
